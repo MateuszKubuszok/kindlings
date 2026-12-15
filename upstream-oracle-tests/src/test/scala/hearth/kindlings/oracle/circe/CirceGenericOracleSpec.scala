@@ -1,7 +1,7 @@
 package hearth.kindlings.oracle.circe
 
 import hearth.MacroSuite
-import hearth.kindlings.circederivation.{Configuration, KindlingsDecoder, KindlingsEncoder}
+import hearth.kindlings.circederivation.{Configuration, KindlingsCodecAsObject, KindlingsDecoder, KindlingsEncoder}
 import io.circe.generic.extras.Configuration as ExtrasConfiguration
 
 /** Kindlings' circe derivation vs circe-generic (`deriveCodec`) and circe-generic-extras (`deriveConfiguredCodec`,
@@ -35,6 +35,40 @@ final class CirceGenericOracleSpec extends MacroSuite {
       d.label.endsWith(" CiMedia") && d.operation == "encode" && d.subject == "CiNovel(Dune)" &&
       !d.upstream.contains("Dune")
     }
+
+  // Documented (feature-parity.md circe "Nested sealed hierarchies (hand-written intermediate instances)"): with
+  // `withoutIntermediateSumInstances` Kindlings flattens to the leaves like generic-extras on Scala 2, so it differs from
+  // Scala 3 core, which uses the hand-written instance under the intermediate's name.
+  private val intermediateInstanceUsed =
+    CiExpected("Scala 3 core: the hand-written instance of an intermediate sealed trait is used") { d =>
+      (d.label.endsWith(" CiMedia") && List("novel", "cibook").exists(d.subject.toLowerCase.contains)) ||
+      (d.label.endsWith(" CiInstrument") && List("CiHarp", "CiGuitar", "CiStrings").exists(d.subject.contains))
+    }
+
+  /** `CiInstrument` (an intermediate with hand-written object instances) derived by both sides. */
+  // (Scala 3 core uses `CiStrings`'s instance, so the instances of its leaves are unused there)
+  @scala.annotation.nowarn("msg=unused local definition|is never used")
+  private def instrumentDiffs(label: String, k: Configuration, u: ExtrasConfiguration): List[CiDiff] = {
+    val kindlings = {
+      implicit val config: Configuration = k
+      KindlingsCodecAsObject.derived[CiInstrument]
+    }
+    val upstream = {
+      import io.circe.Codec
+      import io.circe.generic.extras.semiauto.deriveConfiguredCodec
+      implicit val config: ExtrasConfiguration = u
+      implicit val manual: Codec.AsObject[CiDrum] = deriveConfiguredCodec[CiDrum]
+      implicit val unknown: Codec.AsObject[CiSilence.type] = deriveConfiguredCodec[CiSilence.type]
+      implicit val harp: Codec.AsObject[CiHarp.type] = deriveConfiguredCodec[CiHarp.type]
+      implicit val guitar: Codec.AsObject[CiGuitar] = deriveConfiguredCodec[CiGuitar]
+      deriveConfiguredCodec[CiInstrument]
+    }
+    CirceOracle.compare(
+      s"$label CiInstrument",
+      pair(kindlings, upstream),
+      List(CiDrum("n"), CiSilence, CiHarp, CiGuitar("u"))
+    )
+  }
 
   private val wrapped = onScala2(intermediateInstanceIgnored)
   private val discriminated = onScala2(intermediateInstanceIgnored) ++ onScala3(nonObjectChildWithDiscriminator)
@@ -77,6 +111,40 @@ final class CirceGenericOracleSpec extends MacroSuite {
     val k = new CiKindlingsSide()(upstreamValueClasses)
     val u = new CiExtrasSide()(ExtrasConfiguration.default)
     check(all("extras-default", k, extras(u), wrapperInputs), wrapped ++ onScala2(wrapperKeyChoice))
+  }
+
+  test("withoutIntermediateSumInstances vs circe-generic-extras Configuration.default") {
+    val k = new CiKindlingsSide()(upstreamValueClasses.withoutIntermediateSumInstances)
+    val u = new CiExtrasSide()(ExtrasConfiguration.default)
+    check(
+      all("extras-no-intermediate-instances", k, extras(u), wrapperInputs) ++
+        instrumentDiffs(
+          "extras-no-intermediate-instances",
+          upstreamValueClasses.withoutIntermediateSumInstances,
+          ExtrasConfiguration.default
+        ),
+      onScala2(wrapperKeyChoice) ++ onScala3(intermediateInstanceUsed)
+    )
+  }
+
+  test("withoutIntermediateSumInstances with a discriminator vs circe-generic-extras") {
+    val k = new CiKindlingsSide()(upstreamValueClasses.withDiscriminator("type").withoutIntermediateSumInstances)
+    val u = new CiExtrasSide()(ExtrasConfiguration.default.withDiscriminator("type"))
+    check(
+      all("discriminator-no-intermediate-instances", k, extras(u), Nil) ++
+        instrumentDiffs(
+          "discriminator-no-intermediate-instances",
+          upstreamValueClasses.withDiscriminator("type").withoutIntermediateSumInstances,
+          ExtrasConfiguration.default.withDiscriminator("type")
+        ),
+      onScala3(intermediateInstanceUsed)
+    )
+  }
+
+  test("CiInstrument: the default (intermediate instances used) differs from generic-extras on Scala 2 only") {
+    val withDiscriminator = ExtrasConfiguration.default.withDiscriminator("type")
+    val differences = instrumentDiffs("default", upstreamValueClasses.withDiscriminator("type"), withDiscriminator)
+    assertEquals(differences.isEmpty, CiVersionSpecific.isScala3, differences.mkString("\n"))
   }
 
   test("snake_case members, kebab-case constructors, defaults") {

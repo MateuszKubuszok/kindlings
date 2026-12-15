@@ -157,7 +157,11 @@ trait DecoderMacrosImpl
             val sumMarker: Option[(Expr[List[String]], Expr[List[Decoder[Any]]])] =
               if (helperOpt.isDefined && isMarkedSum[A])
                 Enum.parse[A].toOption.map { enumm =>
-                  val entries = decoderSumEntries[A](enumm)
+                  // With `useIntermediateSumInstances = false` known at compile time the instance reads the leaves.
+                  val entries =
+                    if (evConfig.exists(!_.useIntermediateSumInstances))
+                      flattenedChildren[A](enumm)(leafInstancesOnly(child => userDecoderOf(child).isDefined))
+                    else decoderSumEntries[A](enumm)
                   val names = entries.map(_._1).foldRight(Expr.quote(List.empty[String])) { (n, acc) =>
                     Expr.quote(Expr.splice(Expr(n)) :: Expr.splice(acc))
                   }

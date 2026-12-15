@@ -41,9 +41,35 @@ trait DecoderHandleAsEnumRuleImpl {
         }
       }
 
-    @scala.annotation.nowarn("msg=is never used|unused explicit parameter")
     private def decodeEnumCases[A: DecoderCtx](
         enumm: Enum[A]
+    ): MIO[Expr[Any]] = {
+      val hasUserDecoder: ?? => Boolean = child => userDecoderOf(child).isDefined
+      // `useIntermediateSumInstances = false` (generic-extras on Scala 2): the user-provided instances of intermediate
+      // sums are ignored and their leaves are read from their own names. Only generated when it changes the entries.
+      val withInstances = decoderSumEntries[A](enumm)
+      val flattened = flattenedChildren[A](enumm)(leafInstancesOnly(hasUserDecoder))
+      if (!flattensNestedSums[A] || sameEntries(withInstances, flattened)) decodeEnumCasesWith[A](enumm, withInstances)
+      else
+        dctx.evaluatedConfig.map(_.useIntermediateSumInstances) match {
+          case Some(true)  => decodeEnumCasesWith[A](enumm, withInstances)
+          case Some(false) => decodeEnumCasesWith[A](enumm, flattened)
+          case None        =>
+            implicit val AnyT: Type[Any] = DTypes.Any
+            for {
+              usingInstances <- decodeEnumCasesWith[A](enumm, withInstances)
+              ignoringInstances <- decodeEnumCasesWith[A](enumm, flattened)
+            } yield Expr.quote {
+              if (Expr.splice(dctx.config).useIntermediateSumInstances) Expr.splice(usingInstances)
+              else Expr.splice(ignoringInstances)
+            }
+        }
+    }
+
+    @scala.annotation.nowarn("msg=is never used|unused explicit parameter")
+    private def decodeEnumCasesWith[A: DecoderCtx](
+        enumm: Enum[A],
+        childrenList: List[(String, ??)]
     ): MIO[Expr[Any]] = {
       implicit val HCursorT: Type[HCursor] = DTypes.HCursor
       implicit val DecodingFailureT: Type[DecodingFailure] = DTypes.DecodingFailure
@@ -59,8 +85,8 @@ trait DecoderHandleAsEnumRuleImpl {
 
       val hasUserDecoder: ?? => Boolean = child => userDecoderOf(child).isDefined
 
-      // Nested sealed hierarchies are flattened like upstream circe: leaves are dispatched on by their own names.
-      val childrenList: List[(String, ??)] = decoderSumEntries[A](enumm)
+      // Nested sealed hierarchies are flattened like upstream circe: leaves are dispatched on by their own names
+      // (`childrenList`, from `decoderSumEntries` or, ignoring intermediate instances, the leaves).
 
       def isSingletonEntry(child: ??): Boolean = SingletonValue.unapply(child.Underlying).isDefined
 

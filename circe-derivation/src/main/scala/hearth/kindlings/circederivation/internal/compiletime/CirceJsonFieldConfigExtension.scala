@@ -90,7 +90,8 @@ final class CirceJsonFieldConfigExtension extends JsonSchemaConfigExtension {
           override def wrapsNonObjectSubtypesWithDiscriminator: Boolean = true
 
           // Nested sealed hierarchies are flattened (like circe's ConfiguredEncoder), except for an intermediate with a
-          // user-provided Encoder, which writes it (as is, when it is a Kindlings-derived sum encoder).
+          // user-provided Encoder, which writes it (as is, when it is a Kindlings-derived sum encoder), unless
+          // `useIntermediateSumInstances` is disabled.
           override def flattensNestedSubtypes: Boolean = true
 
           // Map keys are written with circe's KeyEncoder (also a user-provided one)
@@ -104,10 +105,12 @@ final class CirceJsonFieldConfigExtension extends JsonSchemaConfigExtension {
           override def nestedSubtypeInstance(subtype: ??): Option[Expr[Boolean]] = {
             import subtype.Underlying as Sub
             implicit val EncoderSub: Type[io.circe.Encoder[Sub]] = EncoderCtor[Sub]
+            // With `useIntermediateSumInstances = false` the instance is ignored: the leaves are flattened.
             Type[io.circe.Encoder[Sub]].summonExprIgnoring(ignoredEncoderImplicits*).toOption.map { instance =>
               Expr.quote(
-                hearth.kindlings.circederivation.internal.runtime.CirceDerivationUtils
-                  .isKindlingsSumEncoder(Expr.splice(instance))
+                !Expr.splice(configExpr).useIntermediateSumInstances ||
+                  hearth.kindlings.circederivation.internal.runtime.CirceDerivationUtils
+                    .isKindlingsSumEncoder(Expr.splice(instance))
               )
             }
           }

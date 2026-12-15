@@ -102,6 +102,16 @@ trait SealedHierarchyFlattening { this: MacroCommons =>
     }
   }
 
+  /** Whether two entry lists (from [[flattenedChildren]]) dispatch on the same types, in the same order. */
+  protected def sameEntries(a: List[(String, ??)], b: List[(String, ??)]): Boolean =
+    a.size == b.size && a.zip(b).forall { case ((_, x), (_, y)) => isSame(x, y) }
+
+  /** `hasUserInstance` with `useIntermediateSumInstances = false` (circe-generic-extras on Scala 2): the user-provided
+    * instances of nested sums are ignored (their leaves are flattened), those of other children are kept.
+    */
+  protected def leafInstancesOnly(hasUserInstance: ?? => Boolean): ?? => Boolean =
+    child => !isNestedSumType(child) && hasUserInstance(child)
+
   /** A sum type whose derived instances are marked as `KindlingsSumEncoder`/`KindlingsSumDecoder` (so that they are
     * flattened when used as the instance of an intermediate sealed trait). Options and collections are excluded.
     */

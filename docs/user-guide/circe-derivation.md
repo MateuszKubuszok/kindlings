@@ -125,6 +125,8 @@ implicit val config: Configuration = Configuration.default
 | `withEnumAsStrings` / `withoutEnumAsStrings` | Encode sums of singletons (case objects, parameterless Scala 3 enum cases, Java enums, `Enumeration`s) as strings |
 | `withValueClassUnwrapping` | Code `AnyVal` case classes as their field's value (default): `UserId(5)` → `5` |
 | `withoutValueClassUnwrapping` | Code `AnyVal` case classes as JSON objects, like upstream circe: `UserId(5)` → `{"value":5}` |
+| `withIntermediateSumInstances` | Code a nested sealed trait that has a hand-written `Encoder`/`Decoder` with that instance, under its own name (default, Scala 3 core) |
+| `withoutIntermediateSumInstances` | Ignore the hand-written instances of nested sealed traits and code their leaves under their own names, like circe-generic-extras on Scala 2 |
 
 The name transformations are also available as functions in `renaming` (like Scala 3 core's
 `io.circe.derivation.renaming`): `renaming.snakeCase`, `renaming.screamingSnakeCase`, `renaming.kebabCase`,
@@ -280,7 +282,11 @@ Scala 2):
   `ConfiguredCodec` of the intermediate, its output is used as it is and the names of its subtypes are dispatched to it
   (with the intermediate's own configuration). An intermediate sealed trait with a hand-written `Encoder`/`Decoder`
   keeps using it, under the intermediate's name (Scala 3 core; generic-extras on Scala 2 ignores such instances, since
-  shapeless flattens the hierarchy to its leaves).
+  shapeless flattens the hierarchy to its leaves). `withoutIntermediateSumInstances`
+  (`useIntermediateSumInstances = false`) gives the generic-extras behaviour: the hand-written instances of
+  intermediates are ignored by the outer sum's codec (they are still used where the intermediate is coded on its own),
+  and every leaf is written and read under its own name (`{"a":1,"type":"Child"}`), so JSON written by generic-extras on
+  Scala 2 decodes the same on both versions.
 - **A leaf reachable through several intermediates** (`case class C(..) extends A with B`, `A` and `B` both under the
   same sum) is written once, under its own name; when intermediates have hand-written instances, the first one (in
   declaration order) containing the leaf is used.
@@ -355,7 +361,8 @@ Scala 2):
   (generic-extras only writes it), and the tapir schema derivation shows this form for circe configurations.
 - **tapir schemas** (`tapir-schema-derivation` with a circe `Configuration`) describe what the codec writes: subtypes
   wrapped as `{"Name": ..}` without a discriminator, nested sealed hierarchies flattened to their leaves (an intermediate
-  with a hand-written `Encoder` kept as one subtype, one with a Kindlings-derived instance flattened), and `AnyVal` case
+  with a hand-written `Encoder` kept as one subtype unless `useIntermediateSumInstances = false`, one with a
+  Kindlings-derived instance flattened), and `AnyVal` case
   classes as objects with `unwrapValueClasses = false`.
 - **Field instances are resolved once per derived instance**, as in circe's derived instances: an `Encoder`/`Decoder` of
   a field type that is an `implicit def` is called when the derived instance is first used, not on every

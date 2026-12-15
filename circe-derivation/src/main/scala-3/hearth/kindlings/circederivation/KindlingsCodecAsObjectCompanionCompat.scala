@@ -22,7 +22,8 @@ private[circederivation] trait KindlingsCodecAsObjectCompanionCompat { this: Kin
         discriminator,
         strictDecoding,
         enumAsStrings,
-        unwrapValueClasses
+        unwrapValueClasses,
+        Configuration.default.useIntermediateSumInstances
       )
     )
 

@@ -169,6 +169,12 @@ object FidelityDiscriminator {
   val shapeSchema: Schema[FShape] = KindlingsSchema.derived[FShape].schema
 }
 
+object FidelityIgnoredIntermediate {
+  implicit val config: Configuration = Configuration.default.withDiscriminator("type").withoutIntermediateSumInstances
+  val shapeEncoder: Encoder[FShape] = KindlingsEncoder.derived[FShape]
+  val shapeSchema: Schema[FShape] = KindlingsSchema.derived[FShape].schema
+}
+
 object FidelityPetDiscriminator {
   implicit val config: Configuration = Configuration.default.withDiscriminator("type")
   val petEncoder: Encoder[FPet] = KindlingsEncoder.derived[FPet]
@@ -284,6 +290,15 @@ final class CirceSchemaFidelitySpec extends MacroSuite {
           assertEquals(c.discriminator.map(_.mapping.keySet), Some(Set("f-square", "f-round")))
         case other => fail(s"Expected SCoproduct, got: $other")
       }
+    }
+
+    test("withoutIntermediateSumInstances: a hand-written intermediate is flattened") {
+      val shapes: List[FShape] = List(FSquare(2), FCircle(1))
+      assertDescribes(FidelityIgnoredIntermediate.shapeSchema, FidelityIgnoredIntermediate.shapeEncoder, shapes)
+      assertEquals(
+        subtypeNames(FidelityIgnoredIntermediate.shapeSchema),
+        onScala3Else(List("FSquare", "FCircle"), List("FCircle", "FSquare"))
+      )
     }
 
     test("enumAsStrings on a nested hierarchy of case objects") {

@@ -23,12 +23,9 @@ trait EncoderHandleAsEnumRuleImpl {
         }
       }
 
-    @scala.annotation.nowarn("msg=Non local returns")
     private def encodeEnumCases[A: EncoderCtx](
         enumm: Enum[A]
     ): MIO[Expr[Json]] = {
-      val isEnumerationOrJavaEnum = Type[A].isEnumeration || Type[A].isJavaEnum
-
       // Memoized: does a (child) type have a user-provided Encoder? Such children keep their instance (circe parity).
       val userEncoderCache = scala.collection.mutable.Map.empty[String, Boolean]
       val hasUserEncoder: ?? => Boolean = { child =>
@@ -38,6 +35,36 @@ trait EncoderHandleAsEnumRuleImpl {
           Types.Encoder[C].summonExprIgnoring(EncoderUseImplicitWhenAvailableRule.ignoredImplicits*).toEither.isRight
         )
       }
+
+      // `useIntermediateSumInstances = false` (generic-extras on Scala 2): the user-provided instances of intermediate
+      // sums are ignored and their leaves are written under their own names. Only generated when it changes the entries.
+      val leavesOnly = leafInstancesOnly(hasUserEncoder)
+      if (
+        !flattensNestedSums[A] ||
+        sameEntries(flattenedChildren[A](enumm)(hasUserEncoder), flattenedChildren[A](enumm)(leavesOnly))
+      ) encodeEnumCasesWith[A](enumm, hasUserEncoder)
+      else
+        ectx.evaluatedConfig.map(_.useIntermediateSumInstances) match {
+          case Some(true)  => encodeEnumCasesWith[A](enumm, hasUserEncoder)
+          case Some(false) => encodeEnumCasesWith[A](enumm, leavesOnly)
+          case None        =>
+            implicit val JsonT: Type[Json] = Types.Json
+            for {
+              withInstances <- encodeEnumCasesWith[A](enumm, hasUserEncoder)
+              flattened <- encodeEnumCasesWith[A](enumm, leavesOnly)
+            } yield Expr.quote {
+              if (Expr.splice(ectx.config).useIntermediateSumInstances) Expr.splice(withInstances)
+              else Expr.splice(flattened)
+            }
+        }
+    }
+
+    @scala.annotation.nowarn("msg=Non local returns")
+    private def encodeEnumCasesWith[A: EncoderCtx](
+        enumm: Enum[A],
+        hasUserEncoder: ?? => Boolean
+    ): MIO[Expr[Json]] = {
+      val isEnumerationOrJavaEnum = Type[A].isEnumeration || Type[A].isJavaEnum
 
       // Nested sealed hierarchies are flattened like upstream circe: leaves are written under their own names.
       val entries: List[(String, ??)] = flattenedChildren[A](enumm)(hasUserEncoder)

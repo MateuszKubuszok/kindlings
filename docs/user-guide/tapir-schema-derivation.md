@@ -138,8 +138,8 @@ With a circe `Configuration`, the schema also follows how circe codes sealed hie
   product with a single field named after the subtype); with a discriminator, a subtype that is not a JSON object is
   shown wrapped (it cannot carry the discriminator);
 - nested sealed hierarchies are flattened to their leaves, like circe writes them; an intermediate sealed trait with a
-  hand-written circe `Encoder` is kept as one subtype (its schema is the intermediate's `Schema`), one whose instance
-  was derived by Kindlings is flattened;
+  hand-written circe `Encoder` is kept as one subtype (its schema is the intermediate's `Schema`; flattened with
+  `useIntermediateSumInstances = false`), one whose instance was derived by Kindlings is flattened;
 - with `unwrapValueClasses = false` (`withoutValueClassUnwrapping`), `AnyVal` case classes are shown as objects.
 
 #### Disambiguating multiple JSON configs

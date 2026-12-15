@@ -71,3 +71,29 @@ object CiBook {
 }
 final case class CiNovel(title: String) extends CiBook
 final case class CiFilm(minutes: Int) extends CiMedia
+
+/** A nested hierarchy like an "instrument" / "strings" split (string instruments are also instruments): the
+  * intermediate `CiStrings` has hand-written object instances with their own format (in its companion, so both sides
+  * see it).
+  */
+sealed trait CiInstrument
+final case class CiDrum(note: String) extends CiInstrument
+case object CiSilence extends CiInstrument
+sealed trait CiStrings extends CiInstrument
+object CiStrings {
+  implicit val codec: io.circe.Codec.AsObject[CiStrings] = io.circe.Codec.AsObject.from(
+    io.circe.Decoder.instance { c =>
+      c.downField("kind").as[String].flatMap {
+        case "harp" => Right(CiHarp)
+        case _      => c.downField("size").as[String].map(CiGuitar(_))
+      }
+    },
+    io.circe.Encoder.AsObject.instance {
+      case CiHarp        => io.circe.JsonObject("kind" -> io.circe.Json.fromString("harp"))
+      case CiGuitar(tag) =>
+        io.circe.JsonObject("kind" -> io.circe.Json.fromString("guitar"), "size" -> io.circe.Json.fromString(tag))
+    }
+  )
+}
+case object CiHarp extends CiStrings
+final case class CiGuitar(tag: String) extends CiStrings

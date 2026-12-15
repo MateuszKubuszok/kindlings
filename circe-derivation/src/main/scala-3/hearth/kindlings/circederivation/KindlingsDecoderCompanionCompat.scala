@@ -46,7 +46,8 @@ private[circederivation] trait KindlingsDecoderCompanionCompat {
         discriminator,
         strictDecoding,
         enumAsStrings,
-        unwrapValueClasses
+        unwrapValueClasses,
+        Configuration.default.useIntermediateSumInstances
       )
     )
 
