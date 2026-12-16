@@ -175,6 +175,16 @@ object FidelityPetDiscriminator {
   val petSchema: Schema[FPet] = KindlingsSchema.derived[FPet].schema
 }
 
+// A nested sealed case class: its own instances are written next to its subtypes.
+sealed trait FAmount
+sealed case class FCoins(count: Int) extends FAmount
+object FNoCoins extends FCoins(0)
+object FidelitySealedCaseClass {
+  implicit val config: Configuration = Configuration.default.withDiscriminator("type")
+  val encoder: Encoder[FAmount] = KindlingsEncoder.derived[FAmount]
+  val schema: Schema[FAmount] = KindlingsSchema.derived[FAmount].schema
+}
+
 object FidelityNoUnwrapping {
   implicit val config: Configuration = Configuration.default.withoutValueClassUnwrapping
   val garageEncoder: Encoder[FGarage] = KindlingsEncoder.derived[FGarage]
@@ -269,6 +279,11 @@ final class CirceSchemaFidelitySpec extends MacroSuite {
         subtypeNames(FidelityPetDiscriminator.petSchema),
         onScala3Else(List("FDog", "FCat", "FLion"), List("FCat", "FLion", "FDog"))
       )
+    }
+
+    test("a nested sealed case class is a subtype next to its own subtypes") {
+      assertDescribes(FidelitySealedCaseClass.schema, FidelitySealedCaseClass.encoder, List(FCoins(1), FNoCoins))
+      assertEquals(subtypeNames(FidelitySealedCaseClass.schema), List("FNoCoins", "FCoins"))
     }
 
     test("a hand-written intermediate is kept as one subtype (wrapped and discriminator)") {

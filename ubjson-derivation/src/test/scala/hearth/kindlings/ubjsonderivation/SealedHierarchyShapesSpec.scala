@@ -31,13 +31,21 @@ sealed trait ShWithClass
 sealed class ShClass(val n: Int) extends ShWithClass
 final case class ShClassChild(k: Int) extends ShClass(k)
 
+// (its subtype cannot be a case class)
+sealed trait ShWithCaseClass
+sealed case class ShBase(v: Int) extends ShWithCaseClass
+object ShZero extends ShBase(0)
+
 final class SealedHierarchyShapesSpec extends MacroSuite {
 
   private def roundTrip[A](value: A)(codec: UBJsonValueCodec[A]): A =
     UBJsonDerivationUtils.readFromBytes[A](UBJsonDerivationUtils.writeToBytes[A](value)(codec))(codec)
 
   test("leaves sharing a simple name are a compilation error, unless they are written under different ones") {
-    compileErrors("UBJsonValueCodec.derived[ShSameNames]").check("Duplicated discriminator defined for ADT base", "'ShGreen'")
+    compileErrors("UBJsonValueCodec.derived[ShSameNames]").check(
+      "Duplicated discriminator defined for ADT base",
+      "'ShGreen'"
+    )
 
     val codec = UBJsonValueCodec.derived[ShRenamed]
     val values = List[ShRenamed](ShBlue(1), ShRenamedNested.ShBlue(2))
@@ -51,8 +59,22 @@ final class SealedHierarchyShapesSpec extends MacroSuite {
 
   test("a nested sealed class which is not abstract is a compilation error") {
     compileErrors("UBJsonValueCodec.derived[ShWithClass]").check(
-      "The sealed class hearth.kindlings.ubjsonderivation.ShClass is not abstract",
-      "make it abstract"
+      "hearth.kindlings.ubjsonderivation.ShClass: a sealed class that is not abstract can have instances which are none of its subtypes",
+      "Make it abstract"
     )
+  }
+
+  test("a nested sealed case class is one of the leaves, next to its subtypes") {
+    val base: ShWithCaseClass = ShBase(1)
+    val zero: ShWithCaseClass = ShZero
+    def check(codec: UBJsonValueCodec[ShWithCaseClass]): Unit = {
+      roundTrip(base)(codec) ==> base
+      assert(roundTrip(zero)(codec) eq zero)
+    }
+    check(UBJsonValueCodec.derived[ShWithCaseClass])
+    locally {
+      implicit val config: UBJsonConfig = UBJsonConfig().withDiscriminator("type")
+      check(UBJsonValueCodec.derived[ShWithCaseClass])
+    }
   }
 }

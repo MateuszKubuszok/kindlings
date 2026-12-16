@@ -51,8 +51,8 @@ final class NestedSealedInstanceSpec extends MacroSuite {
 
   test("a nested sealed class which is not abstract is a compilation error") {
     compileErrors("AvroEncoder.derived[NsWithClass]").check(
-      "The sealed class hearth.kindlings.avroderivation.NsClass is not abstract",
-      "make it abstract, or provide an instance for it"
+      "hearth.kindlings.avroderivation.NsClass: a sealed class that is not abstract can have instances which are none of its subtypes",
+      "Make it abstract, or (if instances of nested types are used) provide an instance for it"
     )
   }
 }

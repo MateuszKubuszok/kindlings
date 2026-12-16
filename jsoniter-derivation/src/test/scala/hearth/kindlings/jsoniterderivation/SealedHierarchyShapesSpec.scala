@@ -31,13 +31,21 @@ sealed trait ShWithClass
 sealed class ShClass(val n: Int) extends ShWithClass
 final case class ShClassChild(k: Int) extends ShClass(k)
 
+// (its subtype cannot be a case class)
+sealed trait ShWithCaseClass
+sealed case class ShBase(v: Int) extends ShWithCaseClass
+object ShZero extends ShBase(0)
+
 final class SealedHierarchyShapesSpec extends MacroSuite {
 
   private def roundTrip[A](value: A)(codec: JsonValueCodec[A]): A =
     readFromString[A](writeToString[A](value)(codec))(codec)
 
   test("leaves sharing a simple name are a compilation error, unless they are written under different ones") {
-    compileErrors("KindlingsJsonValueCodec.derived[ShSameNames]").check("Duplicated discriminator defined for ADT base", "'ShGreen'")
+    compileErrors("KindlingsJsonValueCodec.derived[ShSameNames]").check(
+      "Duplicated discriminator defined for ADT base",
+      "'ShGreen'"
+    )
 
     val codec = KindlingsJsonValueCodec.derived[ShRenamed]
     val values = List[ShRenamed](ShBlue(1), ShRenamedNested.ShBlue(2))
@@ -51,8 +59,23 @@ final class SealedHierarchyShapesSpec extends MacroSuite {
 
   test("a nested sealed class which is not abstract is a compilation error") {
     compileErrors("KindlingsJsonValueCodec.derived[ShWithClass]").check(
-      "The sealed class hearth.kindlings.jsoniterderivation.ShClass is not abstract",
-      "make it abstract"
+      "hearth.kindlings.jsoniterderivation.ShClass: a sealed class that is not abstract can have instances which are none of its subtypes",
+      "Make it abstract"
     )
+  }
+
+  test("a nested sealed case class is one of the leaves, next to its subtypes") {
+    val base: ShWithCaseClass = ShBase(1)
+    val zero: ShWithCaseClass = ShZero
+    def check(codec: JsonValueCodec[ShWithCaseClass])(baseJson: String): Unit = {
+      writeToString(base)(codec) ==> baseJson
+      roundTrip(base)(codec) ==> base
+      assert(roundTrip(zero)(codec) eq zero)
+    }
+    check(KindlingsJsonValueCodec.derived[ShWithCaseClass])("""{"ShBase":{"v":1}}""")
+    locally {
+      implicit val config: JsoniterConfig = JsoniterConfig.default.withDiscriminator("type")
+      check(KindlingsJsonValueCodec.derived[ShWithCaseClass])("""{"type":"ShBase","v":1}""")
+    }
   }
 }

@@ -45,6 +45,11 @@ object NsOwnClass {
   }
 }
 
+// (its subtype cannot be a case class)
+sealed trait NsWithCaseClass
+sealed case class NsBase(v: Int) extends NsWithCaseClass
+object NsZero extends NsBase(0)
+
 /** Instances which users provide for a sealed trait nested in the derived one. */
 final class NestedSealedInstanceSpec extends MacroSuite {
 
@@ -68,8 +73,8 @@ final class NestedSealedInstanceSpec extends MacroSuite {
 
   test("a nested sealed class which is not abstract is a compilation error") {
     compileErrors("KindlingsXmlEncoder.derived[NsWithClass]").check(
-      "The sealed class hearth.kindlings.xmlderivation.NsClass is not abstract",
-      "make it abstract, or provide an instance for it"
+      "hearth.kindlings.xmlderivation.NsClass: a sealed class that is not abstract can have instances which are none of its subtypes",
+      "Make it abstract, or (if instances of nested types are used) provide an instance for it"
     )
   }
 
@@ -77,5 +82,16 @@ final class NestedSealedInstanceSpec extends MacroSuite {
     val encoder = KindlingsXmlEncoder.derived[NsWithOwnClass]
     encoder.encode(new NsOwnClass(1), "root").toString ==> """<root type="NsOwnClass">1</root>"""
     encoder.encode(NsOwnClassChild(2), "root").toString ==> """<root type="NsOwnClass">2</root>"""
+  }
+
+  test("a nested sealed case class is written as a case class, next to its subtypes") {
+    val encoder = KindlingsXmlEncoder.derived[NsWithCaseClass]
+    val decoder = KindlingsXmlDecoder.derived[NsWithCaseClass]
+    val base: NsWithCaseClass = NsBase(1)
+    val zero: NsWithCaseClass = NsZero
+    encoder.encode(base, "root").toString ==> """<root type="NsBase"><v>1</v></root>"""
+    decoder.decode(encoder.encode(base, "root")) ==> Right(base)
+    encoder.encode(zero, "root").toString ==> """<root type="NsZero"/>"""
+    decoder.decode(encoder.encode(zero, "root")).map(_ eq zero) ==> Right(true)
   }
 }
