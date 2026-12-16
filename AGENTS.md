@@ -147,6 +147,12 @@ The most load-bearing entries to keep in mind for any macro work:
   by another branch will silently see a stale fork. (`ValDefsCache.mlocal` is not forked: it is
   `MLocal.unsafeSharedParallel`, so the second branch sees the defs cached by the first.) See
   `def-caching-skill.md` § "Deriving multiple method bodies in PARALLEL via parTuple".
+- **Subtypes of sealed types come from `EnumCasesSupport`** (`derivation-commons`, mixed in through `DerivationPolicy`),
+  on top of Hearth's `Enum.Cases`: the order is the same in every build and the encoder, decoder and schema agree about
+  the subtypes. Modules which write a nested sealed type inside of its own name use `directCasesOf`/`directSubtypesOf`,
+  those which flatten it use `enumCasesOf(enumm).expandWhere(nested => !hasUserInstance(nested))` and `subtypesOf`.
+  `hasUserInstance` only summons (with `summonExprIgnoring`): never ask whether the instance could be derived, it always
+  could.
 - **User-provided implicits must override built-in derivation rules.** Order rules so
   that `*UseImplicitWhenAvailableRule` runs before any built-in / value-type / collection
   rules; always go through `summonExprIgnoring` with the library's auto-derivation
