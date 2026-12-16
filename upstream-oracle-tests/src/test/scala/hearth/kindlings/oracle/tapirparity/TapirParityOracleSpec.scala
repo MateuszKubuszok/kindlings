@@ -524,7 +524,7 @@ final class TapirParityOracleSpec extends MacroSuite {
     }
 
     // Documented difference: Kindlings lists subtypes in declaration order on Scala 3 and by name on Scala 2
-    // (StableChildrenOrder: Scala 2 class files keep no declaration order), tapir sorts them by name.
+    // (Scala 2 class files keep no declaration order), tapir sorts them by name.
     test("subtypes are in declaration order on Scala 3 (tapir: sorted by name)") {
       val kindlings = TapirSchemaDescription.subtypeNames(Discriminators.short).flatten.map(_.split('.').last)
       val upstream = TapirSchemaDescription.subtypeNames(DiscriminatorsUpstream.short).flatten.map(_.split('.').last)
