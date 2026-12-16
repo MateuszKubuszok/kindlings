@@ -59,15 +59,18 @@ trait XmlFieldLayouts extends XmlTextValues with EnumCasesSupport {
   }
 
   /** How a value of a sealed hierarchy is split into subtypes: nested sealed types are flattened (their subtypes are
-    * written with their own names), unless they have a user-provided instance.
+    * written with their own names), unless they have a user-provided instance, and Java enums (nested in unions) are
+    * not.
     */
   def xmlCasesOf[A](enumm: Enum[A])(hasUserInstance: ?? => Boolean): Enum.Cases[A] =
-    enumCasesOf(enumm).expandWhere(nested => !hasUserInstance(nested.Underlying.as_??))
+    enumCasesOf(enumm).expandWhere { nested =>
+      !nested.Underlying.isJavaEnum && !hasUserInstance(nested.Underlying.as_??)
+    }
 
   /** The subtypes in [[xmlCasesOf]], in the build-independent order. */
   def xmlSubtypesOf[A](enumm: Enum[A])(hasUserInstance: ?? => Boolean): List[XmlSubtype] = {
     implicit val xmlNameT: Type[xmlName] = XmlNameAnnotationType
-    subtypesOf(enumm, xmlCasesOf(enumm)(hasUserInstance)).map { case (name, subtype) =>
+    subtypesOf(xmlCasesOf(enumm)(hasUserInstance)).map { case (name, subtype) =>
       import subtype.Underlying as Subtype
       XmlSubtype(name, getTypeAnnotationStringArg[xmlName, Subtype], Type[Subtype].as_??)
     }

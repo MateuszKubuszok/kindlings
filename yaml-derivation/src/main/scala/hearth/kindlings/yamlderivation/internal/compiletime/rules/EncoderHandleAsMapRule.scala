@@ -104,7 +104,9 @@ trait EncoderHandleAsMapRuleImpl {
           case None         => ctx.transformedConstructorNames(children.map(_._1))
         }
         namesMIO.flatMap { nameOf =>
-          parMatchOnSubtypes[K, String](enumm, key, directCasesOf(enumm))((caseName, _) => MIO.pure(nameOf(caseName)))
+          parMatchOnSubtypes[K, String](enumm, key, directCasesOf(enumm))((subtype, _) =>
+            MIO.pure(nameOf(subtype.name))
+          )
         }
       }
     }

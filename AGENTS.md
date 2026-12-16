@@ -152,7 +152,8 @@ The most load-bearing entries to keep in mind for any macro work:
   the subtypes. Modules which write a nested sealed type inside of its own name use `directCasesOf`/`directSubtypesOf`,
   those which flatten it use `enumCasesOf(enumm).expandWhere(nested => !hasUserInstance(nested))` and `subtypesOf`.
   `hasUserInstance` only summons (with `summonExprIgnoring`): never ask whether the instance could be derived, it always
-  could.
+  could. Match with `matchOnSubtypes`/`parMatchOnSubtypes`: they fail the derivation for a non-abstract sealed class,
+  whose own instances would be a `MatchError`.
 - **User-provided implicits must override built-in derivation rules.** Order rules so
   that `*UseImplicitWhenAvailableRule` runs before any built-in / value-type / collection
   rules; always go through `summonExprIgnoring` with the library's auto-derivation

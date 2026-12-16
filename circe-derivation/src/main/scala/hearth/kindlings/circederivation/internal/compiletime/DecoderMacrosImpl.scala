@@ -161,7 +161,7 @@ trait DecoderMacrosImpl
                   val names = entries.map(_._1).foldRight(Expr.quote(List.empty[String])) { (n, acc) =>
                     Expr.quote(Expr.splice(Expr(n)) :: Expr.splice(acc))
                   }
-                  (names, intermediateDecodersExpr(entries))
+                  (names, intermediateDecodersExpr(enumm))
                 }
               else None
 
@@ -1297,23 +1297,26 @@ trait DecoderMacrosImpl
   protected def decoderSumEntries[A: Type](enumm: Enum[A]): List[(String, ??)] =
     flattenedChildren[A](enumm)(child => userDecoderOf(child).isDefined)
 
-  /** The user-provided instances of the intermediate sums among `entries`: at runtime those derived by Kindlings
-    * (`KindlingsSumDecoder`) handle the constructor names of their own subtypes.
+  private def intermediateDecodersOf[A: Type](enumm: Enum[A]): List[Expr[Decoder[Any]]] =
+    flattenedCases[A](enumm)(child => userDecoderOf(child).isDefined).toList
+      .flatMap(_.subtypes.toList)
+      .filter(_.canBeExpanded)
+      .flatMap(subtype => userDecoderOf(subtype.tpe.Underlying.as_??))
+
+  /** The user-provided instances of the intermediate sums among [[decoderSumEntries]]: at runtime those derived by
+    * Kindlings (`KindlingsSumDecoder`) handle the constructor names of their own subtypes.
     */
   @scala.annotation.nowarn("msg=is never used")
-  protected def intermediateDecodersExpr(entries: List[(String, ??)]): Expr[List[Decoder[Any]]] = {
+  protected def intermediateDecodersExpr[A: Type](enumm: Enum[A]): Expr[List[Decoder[Any]]] = {
     implicit val DecoderAnyT: Type[Decoder[Any]] = DTypes.DecoderAny
     implicit val ListDecoderAnyT: Type[List[Decoder[Any]]] = DTypes.ListDecoderAny
-    entries
-      .collect { case (_, child) if isNestedSumType(child) => userDecoderOf(child) }
-      .flatten
+    intermediateDecodersOf(enumm)
       .foldRight(Expr.quote(List.empty[Decoder[Any]])) { (d, acc) =>
         Expr.quote(Expr.splice(d) :: Expr.splice(acc))
       }
   }
 
-  protected def hasIntermediateDecoders(entries: List[(String, ??)]): Boolean =
-    entries.exists { case (_, child) => isNestedSumType(child) && userDecoderOf(child).isDefined }
+  protected def hasIntermediateDecoders[A: Type](enumm: Enum[A]): Boolean = intermediateDecodersOf(enumm).nonEmpty
 
   // Types
 

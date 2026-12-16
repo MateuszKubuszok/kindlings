@@ -310,10 +310,19 @@ trait CodecMacrosImpl
     */
   private[compiletime] def adtLeaves[A: Type](enumm: Enum[A]): List[(String, ??<:[A])] = {
     val children = leafSubtypesOf(enumm)
-    val isBaseALeaf = !Type[A].isAbstract && !Type[A].isTrait && !Type[A].isEnumeration && !isJavaEnumType[A] &&
-      !children.exists(_._2.Underlying =:= Type[A]) && ProductType.asLeaf[A].isDefined
-    if (isBaseALeaf) children :+ (Type[A].shortName -> Type[A].as_??<:[A]) else children
+    if (isBaseALeaf(enumm)) children :+ (Type[A].shortName -> Type[A].as_??<:[A]) else children
   }
+
+  private def isBaseALeaf[A: Type](enumm: Enum[A]): Boolean =
+    remaindersOf(enumCasesOf(enumm)).nonEmpty && ProductType.asLeaf[A].isDefined
+
+  /** Fails when a value of `A` could be an instance of a non-abstract sealed class which is not one of [[adtLeaves]].
+    */
+  private[compiletime] def checkAllInstancesHaveLeaves[A: Type](enumm: Enum[A]): MIO[Unit] =
+    remaindersOf(leafCasesOf(enumm))
+      .filterNot(_.Underlying =:= Type[A] && isBaseALeaf(enumm))
+      .headOption
+      .fold(MIO.pure(()))(failOnRemainder[Unit](_, "make it abstract"))
 
   /** The JSON key override of a field: `@fieldName`, or (as jsoniter-scala, whose only field-rename annotation it is)
     * `@named`.

@@ -32,49 +32,30 @@ trait EnumCasesSupport { this: MacroCommons =>
   /** `enumm.cases` in an order which is the same in every build. */
   final protected def enumCasesOf[A](enumm: Enum[A]): Enum.Cases[A] = enumm.casesInOrder(stableOrderOf(enumm.tpe))
 
-  /** The subtypes (with their simple names) that `cases` consist of.
-    *
-    * In the order of the children, while `cases` are in the order in which they have to be matched, which for a union
-    * type is a different one. Instances of an expanded non-abstract sealed class, which are none of its subtypes, are
-    * left out: there is no name which they could be written under.
-    */
-  final protected def subtypesOf[A](enumm: Enum[A], cases: Enum.Cases[A]): List[(String, ??<:[A])] = {
-    val subtypes = cases.toList.flatMap(_.subtypes.toList).filterNot(_.isRemainder).map(s => (s.name, s.tpe))
-    if (!enumm.tpe.isUnionType) subtypes
-    else {
-      val members = enumm.directChildren.values.toVector
-      subtypes.sortBy { case (_, subtype) => members.indexWhere(subtype.Underlying <:< _.Underlying) }
-    }
-  }
+  /** The subtypes (with their simple names) that `cases` consist of, except for [[remaindersOf]]. */
+  final protected def subtypesOf[A](cases: Enum.Cases[A]): List[(String, ??<:[A])] =
+    cases.toList.flatMap(_.subtypes.toList).filterNot(_.isRemainder).map(subtype => (subtype.name, subtype.tpe))
 
-  /** The subtypes left after expanding every nested sealed type, whatever instances it has - or, if one of them is an
-    * abstract type which is not sealed (so the hierarchy has no known set of leaves), only [[directSubtypesOf]].
+  /** The non-abstract sealed classes in `cases`: they can have instances which are none of their subtypes, so there is
+    * neither a name which such an instance could be written under, nor an enum which it could be derived as.
     */
+  final protected def remaindersOf[A](cases: Enum.Cases[A]): List[??<:[A]] =
+    cases.toList.flatMap(_.subtypes.toList).filter(_.isRemainder).map(_.tpe)
+
+  /** `enumm` with every nested sealed type expanded, whatever instances it has - unless one of the leaves is an
+    * abstract type which is not sealed: the hierarchy has no known set of leaves then, so nothing is expanded.
+    */
+  final protected def leafCasesOf[A](enumm: Enum[A]): Enum.Cases[A] =
+    if (enumm.exhaustiveChildren.isEmpty) enumCasesOf(enumm) else enumCasesOf(enumm).expandAll
+
+  /** The subtypes in [[leafCasesOf]], or all of [[directSubtypesOf]] when nothing is expanded. */
   final protected def leafSubtypesOf[A](enumm: Enum[A]): List[(String, ??<:[A])] =
-    if (enumm.exhaustiveChildren.isEmpty) directSubtypesOf(enumm)
-    else
-      subtypesOf(enumm, enumCasesOf(enumm).expandAll).flatMap { case leaf @ (_, subtype) =>
-        import subtype.Underlying as Subtype
-        // `expandAll` leaves Java enums as they are (one can be nested only in a union type).
-        val isNestedJavaEnum = Type[Subtype].isJavaEnum && SingletonValue.unapply(Type[Subtype]).isEmpty
-        if (!isNestedJavaEnum) List(leaf)
-        else
-          Enum.parse[Subtype].toOption.fold(List(leaf)) { javaEnum =>
-            directSubtypesOf(javaEnum).map { case (name, constant) =>
-              (name, constant.Underlying.asInstanceOf[Type[A]].as_??<:[A])
-            }
-          }
-      }
-
-  /** Whether `C` is a nested sealed type which `Enum.Cases.expandWhere` could expand. */
-  final protected def isNestedSum[C: Type]: Boolean =
-    Type[C].isSealed && !Type[C].isObject && !Type[C].isVal && !Type[C].isJavaEnum && !Type[C].isEnumeration &&
-      SingletonValue.unapply(Type[C]).isEmpty && Enum.parse[C].toOption.isDefined
+    if (enumm.exhaustiveChildren.isEmpty) directSubtypesOf(enumm) else subtypesOf(leafCasesOf(enumm))
 
   /** All the direct children, in an order which is the same in every build.
     *
-    * A child which is also a subtype of another one (`case class C() extends Root with Nested`) is listed on its own, so
-    * that it can be read under its own name, although `Enum.cases` leave it to the other one.
+    * A child which is also a subtype of another one (`case class C() extends Root with Nested`) is listed on its own,
+    * so that it can be read under its own name, although `Enum.cases` leave it to the other one.
     */
   final protected def directSubtypesOf[A](enumm: Enum[A]): List[(String, ??<:[A])] =
     enumm.tpe.directChildrenInOrder(stableOrderOf(enumm.tpe)).getOrElse(Nil)
@@ -94,43 +75,45 @@ trait EnumCasesSupport { this: MacroCommons =>
     else enumCasesOf(enumm).withCasesFor(listedBeforeSupertype)
   }
 
-  /** `Enum.matchOn` for `cases` which are not grouped: `handle` gets the name of the subtype and the value typed as it.
+  /** `Enum.matchOn` for `cases` which are not grouped: `handle` gets the case and the value typed as its subtype.
     *
-    * An instance of an expanded non-abstract sealed class, which is none of its subtypes, is a `MatchError` (see
-    * [[subtypesOf]]).
+    * Fails when there are any [[remaindersOf]] `cases`.
     */
   final protected def matchOnSubtypes[A, B: Type](enumm: Enum[A], value: Expr[A], cases: Enum.Cases[A])(
-      handle: (String, Expr_??<:[A]) => MIO[Expr[B]]
+      handle: (Enum.Case.Subtype[A], Expr_??<:[A]) => MIO[Expr[B]]
   ): MIO[Option[Expr[B]]] =
-    enumm.matchOn[MIO, B](value, cases)(handleSubtype(enumm, handle))
+    enumm.matchOn[MIO, B](value, cases)(handleSubtype(handle))
 
   /** As [[matchOnSubtypes]], but reports the errors of all the subtypes instead of only the first one. */
   final protected def parMatchOnSubtypes[A, B: Type](enumm: Enum[A], value: Expr[A], cases: Enum.Cases[A])(
-      handle: (String, Expr_??<:[A]) => MIO[Expr[B]]
+      handle: (Enum.Case.Subtype[A], Expr_??<:[A]) => MIO[Expr[B]]
   ): MIO[Option[Expr[B]]] =
-    enumm.parMatchOn[MIO, B](value, cases)(handleSubtype(enumm, handle))
+    enumm.parMatchOn[MIO, B](value, cases)(handleSubtype(handle))
 
-  private def handleSubtype[A, B: Type](
-      enumm: Enum[A],
-      handle: (String, Expr_??<:[A]) => MIO[Expr[B]]
+  private def handleSubtype[A, B](
+      handle: (Enum.Case.Subtype[A], Expr_??<:[A]) => MIO[Expr[B]]
   ): Enum.Matched[A] => MIO[Expr[B]] = {
-    // `withCasesFor` names the cases on its own, which might be a different name than the one of the child.
-    lazy val children = directSubtypesOf(enumm)
-    def nameOf(subtype: Enum.Case.Subtype[A]): String =
-      if (children.exists(_._1 == subtype.name)) subtype.name
-      else children.find(_._2.Underlying =:= subtype.tpe.Underlying).fold(subtype.name)(_._1)
-
-    (matched: Enum.Matched[A]) =>
-      matched match {
-        case Enum.Matched.Subtype(subtype, value) if subtype.isRemainder =>
-          import value.{Underlying as Remainder, value as remainder}
-          MIO.pure(matchError[Remainder, B](remainder))
-        case Enum.Matched.Subtype(subtype, value) => handle(nameOf(subtype), value)
-        case Enum.Matched.Group(group, _)         =>
-          MIO.fail(new IllegalArgumentException(s"Expected a case for each subtype, got a group: $group"))
-      }
+    case Enum.Matched.Subtype(subtype, _) if subtype.isRemainder =>
+      failOnRemainder(subtype.tpe, "make it abstract, or provide an instance for it")
+    case Enum.Matched.Subtype(subtype, value) => handle(subtype, value)
+    case Enum.Matched.Group(group, _)         =>
+      MIO.fail(new IllegalArgumentException(s"Expected a case for each subtype, got a group: $group"))
   }
 
-  private def matchError[Remainder: Type, B: Type](value: Expr[Remainder]): Expr[B] =
-    Expr.quote[B](throw new MatchError(Expr.splice(value)))
+  /** Fails the derivation, since a value could be an instance of one of [[remaindersOf]] the cases. */
+  final protected def failOnRemainder[Out](remainder: ??<:[?], fix: String): MIO[Out] = {
+    val err = new EnumCasesSupport.SealedClassIsNotAbstract(remainder.Underlying.prettyPrint, fix)
+    Log.error(err.getMessage) >> MIO.fail(err)
+  }
+}
+
+object EnumCasesSupport {
+
+  /** Thrown (via `MIO.fail`) instead of generating a `match` which would fail at runtime. */
+  final class SealedClassIsNotAbstract(typeName: String, fix: String)
+      extends RuntimeException(
+        s"The sealed class $typeName is not abstract, so a value can be an instance of $typeName itself rather than " +
+          s"of one of its subtypes, and such an instance cannot be derived: $fix"
+      )
+      with scala.util.control.NoStackTrace
 }

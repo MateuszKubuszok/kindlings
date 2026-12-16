@@ -85,7 +85,7 @@ trait WriterHandleAsEnumRuleImpl {
         SingletonValue.unapply(child.Underlying).isDefined
       }
 
-      parMatchOnSubtypes[A, ConfigValue](enumm, wctx.value, directCasesOf(enumm)) { (caseName, matched) =>
+      parMatchOnSubtypes[A, ConfigValue](enumm, wctx.value, directCasesOf(enumm)) { (subtype, matched) =>
         import matched.{value as enumCaseValue, Underlying as EnumCase}
         Log.namedScope(s"Writing enum case ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
           val caseValueMIO: MIO[Expr[ConfigValue]] =
@@ -95,8 +95,8 @@ trait WriterHandleAsEnumRuleImpl {
           caseValueMIO.map { caseValue =>
             // Pre-compute the transformed constructor name when possible.
             val nameExpr: Expr[String] = preComputedConstructorTransform match {
-              case Some(transform) => Expr(transform(caseName))
-              case None => Expr.quote(Expr.splice(transformConstructorNamesExpr)(Expr.splice(Expr(caseName))))
+              case Some(transform) => Expr(transform(subtype.name))
+              case None => Expr.quote(Expr.splice(transformConstructorNamesExpr)(Expr.splice(Expr(subtype.name))))
             }
             if (isFirstSuccess) caseValue
             else if (allCaseObjects) {

@@ -120,108 +120,107 @@ trait EncoderHandleAsEnumRuleImpl {
         case None    => ectx.transformedNames(entries.map(_._1), true)
       }
       namesMIO.flatMap { runtimeNameOf =>
-        parMatchOnSubtypes[A, Json](enumm, ectx.value, flattenedCases[A](enumm)(hasUserEncoder)) {
-          (caseName, matched) =>
-            import matched.{value as enumCaseValue, Underlying as EnumCase}
-            Log.namedScope(s"Encoding enum case ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
-              val userProvided = !isEnumerationOrJavaEnum && hasUserEncoder(Type[EnumCase].as_??)
-              // A user-provided instance of an intermediate sum: when it was derived by Kindlings for that sum
-              // (`KindlingsSumEncoder`), its output is used as it is (circe's `ConfiguredEncoder.encodeSum`).
-              // (the summoned instance is a lazy val of the derived instance, shared with its use for encoding)
-              val isKindlingsSumMIO: MIO[Expr[Boolean]] =
-                if (userProvided && isNestedSum[EnumCase])
-                  Types
-                    .Encoder[EnumCase]
-                    .summonExprIgnoring(EncoderUseImplicitWhenAvailableRule.ignoredImplicits*)
-                    .toOption
-                    .fold(MIO.pure(Expr(false))) { instance =>
-                      @scala.annotation.nowarn("msg=is never used")
-                      implicit val EncoderEnumCase: Type[io.circe.Encoder[EnumCase]] = Types.Encoder[EnumCase]
-                      ectx.cachedInstance[EnumCase](instance).map { cached =>
-                        Expr.quote(CirceDerivationUtils.isKindlingsSumEncoder(Expr.splice(cached)))
-                      }
+        parMatchOnSubtypes[A, Json](enumm, ectx.value, flattenedCases[A](enumm)(hasUserEncoder)) { (subtype, matched) =>
+          import matched.{value as enumCaseValue, Underlying as EnumCase}
+          Log.namedScope(s"Encoding enum case ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
+            val userProvided = !isEnumerationOrJavaEnum && hasUserEncoder(Type[EnumCase].as_??)
+            val kindlingsSumPossible = userProvided && subtype.canBeExpanded
+            // A user-provided instance of an intermediate sum: when it was derived by Kindlings for that sum
+            // (`KindlingsSumEncoder`), its output is used as it is (circe's `ConfiguredEncoder.encodeSum`).
+            // (the summoned instance is a lazy val of the derived instance, shared with its use for encoding)
+            val isKindlingsSumMIO: MIO[Expr[Boolean]] =
+              if (kindlingsSumPossible)
+                Types
+                  .Encoder[EnumCase]
+                  .summonExprIgnoring(EncoderUseImplicitWhenAvailableRule.ignoredImplicits*)
+                  .toOption
+                  .fold(MIO.pure(Expr(false))) { instance =>
+                    @scala.annotation.nowarn("msg=is never used")
+                    implicit val EncoderEnumCase: Type[io.circe.Encoder[EnumCase]] = Types.Encoder[EnumCase]
+                    ectx.cachedInstance[EnumCase](instance).map { cached =>
+                      Expr.quote(CirceDerivationUtils.isKindlingsSumEncoder(Expr.splice(cached)))
                     }
-                else MIO.pure(Expr(false))
-              val caseJsonMIO: MIO[Expr[Json]] =
-                if (isEnumerationOrJavaEnum) MIO.pure(Expr.quote(Json.obj()))
-                else deriveEncoderRecursively[EnumCase](using ectx.nest(enumCaseValue))
-              caseJsonMIO
-                .flatMap(caseJson => isKindlingsSumMIO.map(isKindlingsSumExpr => (caseJson, isKindlingsSumExpr)))
-                .map { case (caseJson, isKindlingsSumExpr) =>
-                  // With a config known at compile time the name is a constant and only the applicable encoding
-                  // (string / discriminator / wrapper) is generated; otherwise the config decides at runtime.
-                  @scala.annotation.nowarn("msg=is never used")
-                  implicit val StringT: Type[String] = Types.String
-                  val evaluated = ectx.evaluatedConfig
-                  val nameExpr: Expr[String] = evaluated match {
-                    case Some(c) => Expr(c.transformConstructorNames(caseName))
-                    case None    => runtimeNameOf(caseName)
                   }
-                  val kindlingsSumPossible = userProvided && isNestedSum[EnumCase]
-                  def tagged(name: Expr[String], json: Expr[Json]): Expr[Json] = {
-                    def withField(field: Expr[String]): Expr[Json] =
-                      if (userProvided)
-                        Expr.quote(
-                          CirceDerivationUtils
-                            .addDiscriminatorIfAbsent(Expr.splice(field), Expr.splice(name), Expr.splice(json))
-                        )
-                      else
-                        Expr.quote(
-                          CirceDerivationUtils
-                            .addDiscriminator(Expr.splice(field), Expr.splice(name), Expr.splice(json))
-                        )
-                    val wrapped: Expr[Json] =
-                      Expr.quote(CirceDerivationUtils.wrapWithTypeName(Expr.splice(name), Expr.splice(json)))
-                    val byConfig: Expr[Json] = evaluated.map(_.discriminator) match {
-                      case Some(Some(field)) => withField(Expr(field))
-                      case Some(None)        => wrapped
-                      case None              =>
-                        Expr.quote {
-                          Expr.splice(ectx.config).discriminator match {
-                            case Some(discriminatorField) => Expr.splice(withField(Expr.quote(discriminatorField)))
-                            case None                     => Expr.splice(wrapped)
-                          }
-                        }
-                    }
-                    if (!kindlingsSumPossible) byConfig
-                    else
-                      Expr.quote(if (Expr.splice(isKindlingsSumExpr)) Expr.splice(json) else Expr.splice(byConfig))
-                  }
-                  def encoded: Expr[Json] =
-                    ValDefs.createVal[String](nameExpr, FreshName.FromPrefix("name")).use { name =>
-                      ValDefs
-                        .createVal[Json](caseJson, FreshName.FromPrefix("json"))
-                        .use(json => tagged(name, json))
-                    }
-                  if (allCaseObjects) {
-                    def asString: Expr[Json] =
-                      Expr.quote(CirceDerivationUtils.encodeEnumAsString(Expr.splice(nameExpr)))
-                    evaluated.map(_.enumAsStrings) match {
-                      case Some(true)  => asString
-                      case Some(false) => encoded
-                      case None        =>
-                        Expr.quote(
-                          if (Expr.splice(ectx.config).enumAsStrings) Expr.splice(asString)
-                          else Expr.splice(encoded)
-                        )
-                    }
-                  } else
-                    evaluated.map(_.enumAsStrings) match {
-                      case Some(_) => encoded // (`true` is a compile-time error here)
-                      case None    =>
-                        Expr.quote {
-                          if (Expr.splice(ectx.config).enumAsStrings)
-                            // only known at runtime here (statically it is a compile-time error)
-                            throw new IllegalArgumentException(
-                              CirceDerivationUtils.enumAsStringsNotSupportedMessage(
-                                Expr.splice(Expr(Type[A].shortName))
-                              )
-                            )
-                          Expr.splice(encoded)
-                        }
-                    }
+              else MIO.pure(Expr(false))
+            val caseJsonMIO: MIO[Expr[Json]] =
+              if (isEnumerationOrJavaEnum) MIO.pure(Expr.quote(Json.obj()))
+              else deriveEncoderRecursively[EnumCase](using ectx.nest(enumCaseValue))
+            caseJsonMIO
+              .flatMap(caseJson => isKindlingsSumMIO.map(isKindlingsSumExpr => (caseJson, isKindlingsSumExpr)))
+              .map { case (caseJson, isKindlingsSumExpr) =>
+                // With a config known at compile time the name is a constant and only the applicable encoding
+                // (string / discriminator / wrapper) is generated; otherwise the config decides at runtime.
+                @scala.annotation.nowarn("msg=is never used")
+                implicit val StringT: Type[String] = Types.String
+                val evaluated = ectx.evaluatedConfig
+                val nameExpr: Expr[String] = evaluated match {
+                  case Some(c) => Expr(c.transformConstructorNames(subtype.name))
+                  case None    => runtimeNameOf(subtype.name)
                 }
-            }
+                def tagged(name: Expr[String], json: Expr[Json]): Expr[Json] = {
+                  def withField(field: Expr[String]): Expr[Json] =
+                    if (userProvided)
+                      Expr.quote(
+                        CirceDerivationUtils
+                          .addDiscriminatorIfAbsent(Expr.splice(field), Expr.splice(name), Expr.splice(json))
+                      )
+                    else
+                      Expr.quote(
+                        CirceDerivationUtils
+                          .addDiscriminator(Expr.splice(field), Expr.splice(name), Expr.splice(json))
+                      )
+                  val wrapped: Expr[Json] =
+                    Expr.quote(CirceDerivationUtils.wrapWithTypeName(Expr.splice(name), Expr.splice(json)))
+                  val byConfig: Expr[Json] = evaluated.map(_.discriminator) match {
+                    case Some(Some(field)) => withField(Expr(field))
+                    case Some(None)        => wrapped
+                    case None              =>
+                      Expr.quote {
+                        Expr.splice(ectx.config).discriminator match {
+                          case Some(discriminatorField) => Expr.splice(withField(Expr.quote(discriminatorField)))
+                          case None                     => Expr.splice(wrapped)
+                        }
+                      }
+                  }
+                  if (!kindlingsSumPossible) byConfig
+                  else
+                    Expr.quote(if (Expr.splice(isKindlingsSumExpr)) Expr.splice(json) else Expr.splice(byConfig))
+                }
+                def encoded: Expr[Json] =
+                  ValDefs.createVal[String](nameExpr, FreshName.FromPrefix("name")).use { name =>
+                    ValDefs
+                      .createVal[Json](caseJson, FreshName.FromPrefix("json"))
+                      .use(json => tagged(name, json))
+                  }
+                if (allCaseObjects) {
+                  def asString: Expr[Json] =
+                    Expr.quote(CirceDerivationUtils.encodeEnumAsString(Expr.splice(nameExpr)))
+                  evaluated.map(_.enumAsStrings) match {
+                    case Some(true)  => asString
+                    case Some(false) => encoded
+                    case None        =>
+                      Expr.quote(
+                        if (Expr.splice(ectx.config).enumAsStrings) Expr.splice(asString)
+                        else Expr.splice(encoded)
+                      )
+                  }
+                } else
+                  evaluated.map(_.enumAsStrings) match {
+                    case Some(_) => encoded // (`true` is a compile-time error here)
+                    case None    =>
+                      Expr.quote {
+                        if (Expr.splice(ectx.config).enumAsStrings)
+                          // only known at runtime here (statically it is a compile-time error)
+                          throw new IllegalArgumentException(
+                            CirceDerivationUtils.enumAsStringsNotSupportedMessage(
+                              Expr.splice(Expr(Type[A].shortName))
+                            )
+                          )
+                        Expr.splice(encoded)
+                      }
+                  }
+              }
+          }
         }
       }
     }

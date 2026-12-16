@@ -19,11 +19,6 @@ trait SealedHierarchyFlattening extends EnumCasesSupport { this: MacroCommons =>
   protected def flattensNestedSums[A: Type]: Boolean =
     !Type[A].isEnumeration && !Type[A].isJavaEnum && !Type.isUnionType[A]
 
-  protected def isNestedSumType(tpe: ??): Boolean = {
-    import tpe.Underlying as T
-    isNestedSum[T]
-  }
-
   /** How a value of a sum `A` is split into the subtypes it is dispatched on: nested derived sums are expanded, those
     * with a user-provided instance (as reported by `hasUserInstance`) are kept as one subtype.
     */
@@ -34,19 +29,20 @@ trait SealedHierarchyFlattening extends EnumCasesSupport { this: MacroCommons =>
 
   /** The subtypes in [[flattenedCases]], in the build-independent order. */
   protected def flattenedChildren[A: Type](enumm: Enum[A])(hasUserInstance: ?? => Boolean): List[(String, ??)] =
-    (if (flattensNestedSums[A]) subtypesOf(enumm, flattenedCases[A](enumm)(hasUserInstance))
+    (if (flattensNestedSums[A]) subtypesOf(flattenedCases[A](enumm)(hasUserInstance))
      else directSubtypesOf(enumm)).map { case (name, child) => (name, child.Underlying.as_??) }
 
   /** A sum type whose derived instances are marked as `KindlingsSumEncoder`/`KindlingsSumDecoder` (so that they are
     * flattened when used as the instance of an intermediate sealed trait). Options and collections are excluded.
     */
   protected def isMarkedSum[A: Type]: Boolean =
-    flattensNestedSums[A] && isNestedSum[A] && !(Type[A] <:< Type.of[Option[Any]]) &&
+    flattensNestedSums[A] && SingletonValue.unapply(Type[A]).isEmpty && Enum.parse[A].toOption.isDefined &&
+      !(Type[A] <:< Type.of[Option[Any]]) &&
       !(Type[A] <:< Type.of[Iterable[Any]])
 
   /** The names of the direct subtypes of `A` (circe's `constructorNames`, untransformed). */
   protected def directChildNames[A: Type](enumm: Enum[A]): List[String] =
-    (if (flattensNestedSums[A]) subtypesOf(enumm, enumCasesOf(enumm)) else directSubtypesOf(enumm)).map(_._1)
+    (if (flattensNestedSums[A]) subtypesOf(enumCasesOf(enumm)) else directSubtypesOf(enumm)).map(_._1)
 
   /** Upstream circe does not derive codecs for case classes with several parameter lists (its `Mirror`/`Generic` only
     * cover the first one), and encoding all of them while decoding only some would not round-trip: reject them.

@@ -34,27 +34,29 @@ trait SchemaSubtypeFlattening extends EnumCasesSupport {
 
   /** All the leaves of `A` (short names). */
   protected def subtypeLeaves[A: Type](e: Enum[A]): List[(String, ??)] =
-    subtypesOf(e, enumCasesOf(e).expandAll).map { case (name, leaf) => (name, leaf.Underlying.as_??) }
+    subtypesOf(enumCasesOf(e).expandAll).map { case (name, leaf) => (name, leaf.Underlying.as_??) }
 
   /** The subtypes of `A` as written by the JSON library (see [[SchemaSubtypeFlattening]]). */
   protected def flattenedSubtypes[A: Type](e: Enum[A], jsonCfg: JsonSchemaConfig): List[SubtypeEntry] = {
     val instances = scala.collection.mutable.Map.empty[String, Option[Expr[Boolean]]]
-    def instanceOf(tpe: ??): Option[Expr[Boolean]] = {
-      import tpe.Underlying as T
-      instances.getOrElseUpdate(Type.plainPrint[T], if (isNestedSum[T]) jsonCfg.nestedSubtypeInstance(tpe) else None)
-    }
+    def instanceOf(tpe: ??): Option[Expr[Boolean]] =
+      instances.getOrElseUpdate(tpe.Underlying.plainPrint, jsonCfg.nestedSubtypeInstance(tpe))
     def entriesOf[B](enumm: Enum[B]): List[SubtypeEntry] =
-      subtypesOf(enumm, enumCasesOf(enumm).expandWhere(nested => instanceOf(nested.Underlying.as_??).isEmpty)).map {
-        case (name, subtype) =>
-          import subtype.Underlying as Subtype
+      enumCasesOf(enumm)
+        .expandWhere(nested => instanceOf(nested.Underlying.as_??).isEmpty)
+        .toList
+        .flatMap(_.subtypes.toList)
+        .filterNot(_.isRemainder)
+        .map { subtype =>
+          import subtype.tpe.Underlying as Subtype
           val tpe = Type[Subtype].as_??
-          instanceOf(tpe) match {
+          (if (subtype.canBeExpanded) instanceOf(tpe) else None) match {
             case Some(flattened) =>
               val entries = Enum.parse[Subtype].toOption.fold(List.empty[SubtypeEntry])(entriesOf(_))
-              SubtypeEntry.Intermediate(name, tpe, flattened, entries)
-            case None => SubtypeEntry.Leaf(name, tpe)
+              SubtypeEntry.Intermediate(subtype.name, tpe, flattened, entries)
+            case None => SubtypeEntry.Leaf(subtype.name, tpe)
           }
-      }
+        }
     entriesOf(e)
   }
 }

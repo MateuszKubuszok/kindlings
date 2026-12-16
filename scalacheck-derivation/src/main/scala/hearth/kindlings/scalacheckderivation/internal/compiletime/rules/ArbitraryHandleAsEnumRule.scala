@@ -31,7 +31,7 @@ trait ArbitraryHandleAsEnumRuleImpl { this: ArbitraryMacrosImpl & MacroCommons &
       // (the members of a union type are types of their own, e.g. `Option[String] | List[Int]`: never flattened)
       val childrenList =
         if (Type.isUnionType[A]) directSubtypesOf(enumData)
-        else subtypesOf(enumData, enumCasesOf(enumData).expandWhere(isFlattened(_)))
+        else subtypesOf(enumCasesOf(enumData).expandWhere(isFlattened(_)))
 
       childrenList match {
         case Nil =>

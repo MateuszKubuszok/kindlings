@@ -59,7 +59,7 @@ trait EncoderHandleAsEnumRuleImpl {
             case _ => MIO.pure(())
           }
 
-          collisionCheck >> children
+          checkAllInstancesHaveLeaves[A](enumm) >> collisionCheck >> children
             .parTraverse { case (caseName, child) =>
               import child.Underlying as EnumCase
               MIO.scoped { runSafe =>

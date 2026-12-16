@@ -105,8 +105,8 @@ trait DecoderHandleAsEnumRuleImpl {
           // circe names a sum by its simple name (`Mirror.MirroredLabel`) in failures.
           val sumNameExpr: Expr[String] = Expr(Type[A].shortName)
           // User-provided instances of intermediate sums: those derived by Kindlings handle their own subtypes' names.
-          val withIntermediates = hasIntermediateDecoders(childrenList)
-          val intermediatesExpr: Expr[List[Decoder[Any]]] = intermediateDecodersExpr(childrenList)
+          val withIntermediates = hasIntermediateDecoders(enumm)
+          val intermediatesExpr: Expr[List[Decoder[Any]]] = intermediateDecodersExpr(enumm)
           // Children that may not encode to a JSON object (value types, user-provided instances): with a discriminator
           // they are written in the wrapped form (see `CirceDerivationUtils.addDiscriminator`) and read back from it.
           val nonObjectNames: List[String] = children.toList.collect {

@@ -38,9 +38,9 @@ trait AvroEncoderHandleAsEnumRuleImpl {
       if (allCaseObjects) {
         // Pure enum → encode as GenericData.EnumSymbol
         cachedEncodeSchema[A].flatMap { schemaExpr =>
-          parMatchOnSubtypes[A, Any](enumm, ectx.value, directCasesOf(enumm)) { (caseName, matched) =>
+          parMatchOnSubtypes[A, Any](enumm, ectx.value, directCasesOf(enumm)) { (subtype, matched) =>
             import matched.Underlying as EnumCase
-            val nameExpr = enumSymbolExpr[EnumCase](caseName, ectx.config, ectx.evaluatedConfig)
+            val nameExpr = enumSymbolExpr[EnumCase](subtype.name, ectx.config, ectx.evaluatedConfig)
             MIO.pure(
               Expr.quote(AvroDerivationUtils.encodeEnumSymbol(Expr.splice(schemaExpr), Expr.splice(nameExpr)): Any)
             )
