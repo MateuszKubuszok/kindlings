@@ -209,6 +209,8 @@ val dependencies = Seq(
   libraryDependencies ++= foldVersion(scalaVersion.value)(
     for3 = Seq.empty,
     for2_13 = Seq(
+      // The macros refer to `scala.reflect.macros`, which Hearth does not bring (it is on the compiler's classpath).
+      "org.scala-lang" % "scala-reflect" % scalaVersion.value % Provided,
       compilerPlugin("org.typelevel" % "kind-projector" % versions.kindProjector cross CrossVersion.full)
     )
   ),
