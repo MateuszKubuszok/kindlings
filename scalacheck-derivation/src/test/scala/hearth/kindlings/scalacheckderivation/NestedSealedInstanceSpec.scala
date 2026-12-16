@@ -21,6 +21,11 @@ object NsCustom {
 sealed trait NsPlain extends NsRoot
 final case class NsPlainA(a: Int) extends NsPlain
 
+// a nested sealed class which is not abstract: `new NsClass(1)` is none of its subtypes
+sealed trait NsWithClass
+sealed class NsClass(val n: Int) extends NsWithClass
+final case class NsClassChild(k: Int) extends NsClass(k)
+
 /** Instances which users provide for a sealed trait nested in the derived one. */
 final class NestedSealedInstanceSpec extends MacroSuite {
 
@@ -45,5 +50,16 @@ final class NestedSealedInstanceSpec extends MacroSuite {
     val shrink = DeriveShrink.derived[NsRoot]
     shrink.shrink(NsCustomA(1)).toList ==> List(NsCustomB)
     assert(shrink.shrink(NsPlainA(8)).toList.nonEmpty)
+  }
+
+  test("a nested sealed class which is not abstract is a compilation error") {
+    compileErrors("DeriveCogen.derived[NsWithClass]").check(
+      "The sealed class hearth.kindlings.scalacheckderivation.NsClass is not abstract",
+      "make it abstract, or provide an instance for it"
+    )
+    compileErrors("DeriveShrink.derived[NsWithClass]").check(
+      "The sealed class hearth.kindlings.scalacheckderivation.NsClass is not abstract",
+      "make it abstract, or provide an instance for it"
+    )
   }
 }

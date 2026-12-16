@@ -20,6 +20,22 @@ object NsCustom {
 sealed trait NsPlain extends NsRoot
 final case class NsPlainA(a: Int) extends NsPlain
 
+// a nested sealed class which is not abstract: `new NsClass(1)` is none of its subtypes
+sealed trait NsWithClass
+sealed class NsClass(val n: Int) extends NsWithClass
+final case class NsClassChild(k: Int) extends NsClass(k)
+
+// the same, but with its own instance
+sealed trait NsWithOwnClass
+sealed class NsOwnClass(val n: Int) extends NsWithOwnClass
+final case class NsOwnClassChild(k: Int) extends NsOwnClass(k)
+object NsOwnClass {
+  implicit val show: FastShowPretty[NsOwnClass] = new FastShowPretty[NsOwnClass] {
+    def render(sb: StringBuilder, config: RenderConfig, level: Int)(value: NsOwnClass): StringBuilder =
+      sb.append("class " + value.n)
+  }
+}
+
 /** Instances which users provide for a sealed trait nested in the derived one. */
 final class NestedSealedInstanceSpec extends MacroSuite {
 
@@ -35,5 +51,18 @@ final class NestedSealedInstanceSpec extends MacroSuite {
       """((NsPlainA(
         |      a = 1
         |    )): NsPlain): NsRoot""".stripMargin
+  }
+
+  test("a nested sealed class which is not abstract is a compilation error") {
+    compileErrors("FastShowPretty.derived[NsWithClass]").check(
+      "The sealed class hearth.kindlings.fastshowpretty.NsClass is not abstract",
+      "make it abstract, or provide an instance for it"
+    )
+  }
+
+  test("a nested sealed class which is not abstract can have its own instance") {
+    def render(value: NsWithOwnClass) = FastShowPretty.render[NsWithOwnClass](value, RenderConfig.Default)
+    render(new NsOwnClass(1)) ==> "(class 1): NsWithOwnClass"
+    render(NsOwnClassChild(2)) ==> "(class 2): NsWithOwnClass"
   }
 }

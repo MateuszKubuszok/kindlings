@@ -22,6 +22,11 @@ object NsCustom {
 sealed trait NsPlain extends NsRoot
 final case class NsPlainA(a: Int) extends NsPlain
 
+// a nested sealed class which is not abstract: `new NsClass(1)` is none of its subtypes
+sealed trait NsWithClass
+sealed class NsClass(val n: Int) extends NsWithClass
+final case class NsClassChild(k: Int) extends NsClass(k)
+
 /** Instances which users provide for a sealed trait nested in the derived one. */
 final class NestedSealedInstanceSpec extends MacroSuite {
 
@@ -41,5 +46,12 @@ final class NestedSealedInstanceSpec extends MacroSuite {
 
   test("a nested sealed trait without an instance is derived, inside of its own name") {
     check(NsPlainA(1))("""{"ns-plain":{"ns-plain-a":{"a":1}}}""")
+  }
+
+  test("a nested sealed class which is not abstract is a compilation error") {
+    compileErrors("ConfigWriter.derived[NsWithClass]").check(
+      "The sealed class hearth.kindlings.sconfigderivation.NsClass is not abstract",
+      "make it abstract, or provide an instance for it"
+    )
   }
 }

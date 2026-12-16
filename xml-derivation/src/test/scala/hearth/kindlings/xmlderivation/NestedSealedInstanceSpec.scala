@@ -29,6 +29,22 @@ object NsCustom {
 sealed trait NsPlain extends NsRoot
 final case class NsPlainA(a: Int) extends NsPlain
 
+// a nested sealed class which is not abstract: `new NsClass(1)` is none of its subtypes
+sealed trait NsWithClass
+sealed class NsClass(val n: Int) extends NsWithClass
+final case class NsClassChild(k: Int) extends NsClass(k)
+
+// the same, but with its own instance
+sealed trait NsWithOwnClass
+sealed class NsOwnClass(val n: Int) extends NsWithOwnClass
+final case class NsOwnClassChild(k: Int) extends NsOwnClass(k)
+object NsOwnClass {
+  implicit val encoder: XmlEncoder[NsOwnClass] = new XmlEncoder[NsOwnClass] {
+    def encode(value: NsOwnClass, elementName: String): scala.xml.Elem =
+      scala.xml.Elem(null, elementName, scala.xml.Null, scala.xml.TopScope, true, scala.xml.Text(value.n.toString))
+  }
+}
+
 /** Instances which users provide for a sealed trait nested in the derived one. */
 final class NestedSealedInstanceSpec extends MacroSuite {
 
@@ -48,5 +64,18 @@ final class NestedSealedInstanceSpec extends MacroSuite {
 
   test("the subtypes of a nested sealed trait without an instance are written under their own names") {
     check(NsPlainA(1))("""<root type="NsPlainA"><a>1</a></root>""")
+  }
+
+  test("a nested sealed class which is not abstract is a compilation error") {
+    compileErrors("KindlingsXmlEncoder.derived[NsWithClass]").check(
+      "The sealed class hearth.kindlings.xmlderivation.NsClass is not abstract",
+      "make it abstract, or provide an instance for it"
+    )
+  }
+
+  test("a nested sealed class which is not abstract can have its own instance") {
+    val encoder = KindlingsXmlEncoder.derived[NsWithOwnClass]
+    encoder.encode(new NsOwnClass(1), "root").toString ==> """<root type="NsOwnClass">1</root>"""
+    encoder.encode(NsOwnClassChild(2), "root").toString ==> """<root type="NsOwnClass">2</root>"""
   }
 }

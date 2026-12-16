@@ -27,6 +27,11 @@ object NsCustom {
     }
 }
 
+// a nested sealed class which is not abstract: `new NsClass(1)` is none of its subtypes
+sealed trait NsWithClass
+sealed class NsClass(val n: Int) extends NsWithClass
+final case class NsClassChild(k: Int) extends NsClass(k)
+
 /** Instances which users provide for a sealed trait nested in the derived one. */
 final class NestedSealedInstanceSpec extends MacroSuite {
 
@@ -42,5 +47,12 @@ final class NestedSealedInstanceSpec extends MacroSuite {
     encoder.encode(NsCustomA(1)).toString ==> """{"code": 1}"""
     decoder.decode(encoder.encode(NsCustomA(1))) ==> NsCustomA(1)
     decoder.decode(encoder.encode(NsCustomB)) ==> NsCustomB
+  }
+
+  test("a nested sealed class which is not abstract is a compilation error") {
+    compileErrors("AvroEncoder.derived[NsWithClass]").check(
+      "The sealed class hearth.kindlings.avroderivation.NsClass is not abstract",
+      "make it abstract, or provide an instance for it"
+    )
   }
 }
