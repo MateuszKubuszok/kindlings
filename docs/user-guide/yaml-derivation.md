@@ -127,6 +127,9 @@ the subtypes' names, see the subtype order note in `feature-parity.md`; the firs
 scala-yaml's `Cannot parse ...`). Union types (no scala-yaml counterpart) are always wrapped, and Java enum /
 `scala.Enumeration` values are written as their names.
 
+A nested sealed trait is a subtype of its own, with its subtypes inside, and is written and read with its own instance
+if you provide one (other modules: [nested sealed traits with their own instances](custom-integrations.md#instances-of-nested-sealed-traits)).
+
 | Builder method | Description |
 |---------------|-------------|
 | `withSnakeCaseMemberNames` | `fieldName` -> `field_name` |

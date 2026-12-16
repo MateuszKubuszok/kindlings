@@ -119,7 +119,8 @@ With a jsoniter `JsoniterConfig` the schemas describe what the jsoniter codecs (
   keyed by the leaf's name (`{"Circle":{"radius":1.0}}`), and case objects are strings (`"Origin"`), also in ADTs
   mixing case classes and case objects. With `circeLikeObjectEncoding` case objects are wrapped too (`{"Origin":{}}`).
   With a discriminator, case objects are objects with just the discriminator field (`{"type":"Origin"}`).
-- **Nested sealed hierarchies** are flattened to their leaves, as the codecs read and write only the leaves.
+- **Nested sealed hierarchies** are flattened to their leaves, as the codecs read and write only the leaves (also when
+  an intermediate sealed trait has its own `JsonValueCodec`, which the codecs ignore).
 - **Leaf names**: `@named` on a leaf is used as is, otherwise `adtLeafClassNameMapper` receives the leaf's
   fully-qualified name (`pkg.Outer.Leaf`, Scala 3 enum cases as `pkg.Enum.Case`), as in the codecs.
 - **Java enums and `scala.Enumeration`** values are strings whatever the discriminator (Java enum values named by

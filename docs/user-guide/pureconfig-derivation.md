@@ -126,6 +126,9 @@ For per-type customization (e.g. one case class uses `snake_case` while everythi
 
 Declare a coproduct hint with its concrete variant as the type (`implicit val hint: KindlingsCoproductHint.FirstSuccess[Source] = KindlingsCoproductHint.FirstSuccess()`).
 
+A nested sealed trait is a subtype of its own, with its subtypes inside, and is written and read with its own instance
+if you provide one (other modules: [nested sealed traits with their own instances](custom-integrations.md#instances-of-nested-sealed-traits)).
+
 ### Failures
 
 Derived readers report failures like upstream's derivation: every failing field of a case class (then each unknown key of a strict one), every failing item of a collection and value of a map, with upstream's failure reasons (`KeyNotFound` with candidate keys, `WrongType`, `UnknownKey`, `UnexpectedValueForFieldCoproductHint` for an unknown discriminator value, `NoValidCoproductOptionFound` when no subtype of a first-success family can be read).

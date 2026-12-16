@@ -173,6 +173,9 @@ Declare a coproduct hint with its concrete variant as the type (`implicit val hi
 
 Without a discriminator (`withWrappedSubtypes` or a `Wrapped` hint), a sealed family of case objects is read from strings (`north`), like PureConfig's `deriveEnumerationReader`; with a discriminator its values are objects (`{ type = north }`). Writing a subtype that has a field named like the discriminator throws `CoproductHintException`.
 
+A nested sealed trait is a subtype of its own, with its subtypes inside, and is written and read with its own instance
+if you provide one (other modules: [nested sealed traits with their own instances](custom-integrations.md#instances-of-nested-sealed-traits)).
+
 ### Behaviour follows PureConfig
 
 sconfig has no derivation of its own; derived instances behave like upstream PureConfig's derivation (as `kindlings-pureconfig-derivation` does), with sconfig's own failure types. A test in the module runs the same scenarios as pureconfig-derivation's and asserts the same outcomes. In particular:

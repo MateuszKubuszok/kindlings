@@ -280,7 +280,7 @@ Scala 2):
   `ConfiguredCodec` of the intermediate, its output is used as it is and the names of its subtypes are dispatched to it
   (with the intermediate's own configuration). An intermediate sealed trait with a hand-written `Encoder`/`Decoder`
   keeps using it, under the intermediate's name (Scala 3 core; generic-extras on Scala 2 ignores such instances, since
-  shapeless flattens the hierarchy to its leaves).
+  shapeless flattens the hierarchy to its leaves). Other modules: [nested sealed traits with their own instances](custom-integrations.md#instances-of-nested-sealed-traits).
 - **A leaf reachable through several intermediates** (`case class C(..) extends A with B`, `A` and `B` both under the
   same sum) is written once, under its own name; when intermediates have hand-written instances, the first one (in
   declaration order) containing the leaf is used.

@@ -310,7 +310,8 @@ A sealed trait is written as the element of the subtype plus its name:
 
 The name is the subtype's name transformed by `constructorNameMapper`, or the one set with `@xmlName` on the subtype.
 Nested sealed traits are flattened: a leaf is written under its own name, whatever intermediate sealed traits it
-extends (unless an intermediate type has a user-provided instance, which is then used).
+extends. An intermediate type with a user-provided instance is written with that instance, under its own name (other
+modules: [nested sealed traits with their own instances](custom-integrations.md#instances-of-nested-sealed-traits)).
 
 `@xmlDiscriminator("kind")` on a sealed trait (or a Scala 3 enum) sets the discriminator attribute of that type, for
 encoding and decoding, whatever the configuration says: `withDiscriminator(name)` does not rename it, and with

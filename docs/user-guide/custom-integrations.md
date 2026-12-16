@@ -299,6 +299,47 @@ or misspelled.
 - [Tapir schema derivation](tapir-schema-derivation.md) gives the type the underlying type's schema without
   validators. Provide a `Schema` yourself to document constraints.
 
+## Instances of nested sealed traits
+
+With `sealed trait Animal` and `sealed trait Bird extends Animal`, an instance that you provide for `Bird` is used for
+every `Bird` when the instance for `Animal` is derived. Without one, the subtypes of `Bird` are derived. What `Animal`'s
+instance does with them depends on the module:
+
+| Module | With your instance for `Bird` | Without one |
+|--------|-------------------------------|-------------|
+| circe, xml | used, under the name `Bird` | flattened: subtypes of `Bird` are written under their own names |
+| scalacheck `Arbitrary` | used, as one of `Animal`'s subtypes | flattened: every leaf has the same chance |
+| yaml, sconfig, pureconfig | used, under the name `Bird` (if subtypes are tagged) | nested: the subtype's name inside of `Bird`'s |
+| avro | used, its schema is a part of the union | in general a union inside of a union, which Avro rejects: provide an instance |
+| fast-show-pretty, diff, cats (`Show`, `Eq`, `Order`, `PartialOrder`, `Hash`), scalacheck `Cogen` and `Shrink` | used | derived as a nested type |
+| tapir schemas | follow the JSON library: one subtype if circe has a hand-written `Encoder[Bird]`, ignored with jsoniter | flattened |
+| **jsoniter, ubjson** | **ignored**, as in jsoniter-scala: only the instances of the leaves are used | flattened |
+| cats `Empty` | **ignored**: only the instances of the leaves are used | flattened |
+| cats type classes of `F[_]` (`Functor`, `Traverse`, ...) | **ignored** | **not supported**: values of nested sealed traits are left as they are |
+
+circe treats an instance which Kindlings derived for `Bird` as if there was none, see
+[circe](circe-derivation.md#behaviour-matching-upstream-circe).
+
+### Sealed classes which are not abstract
+
+```scala
+sealed trait Animal
+sealed class Bird(val wings: Int) extends Animal
+case class Parrot(words: Int) extends Bird(2)
+```
+
+Here `new Bird(2)` is an `Animal`, but none of the subtypes that can be derived. Type classes which have to handle every
+value (encoders, `Show`, `Eq`, `Cogen`, ...) are not derived for such a type:
+
+```
+The sealed class Bird is not abstract, so a value can be an instance of Bird itself rather than of one of its subtypes,
+and such an instance cannot be derived: make it abstract, or provide an instance for it
+```
+
+Make the class abstract, unless you really create its instances - then provide an instance of the type class for it.
+Decoders, schemas and `Arbitrary` are derived, but only for the subtypes. (jsoniter and ubjson support such a class when
+the codec is derived for the class itself, but not when it is nested in another sealed type: there it has to be abstract.)
+
 ## Testing
 
 Test sources are compiled after main sources, so the integration module can test its own provider (see `Test`

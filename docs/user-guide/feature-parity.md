@@ -540,6 +540,7 @@ of the name transformations, `decodeStrict`, compile-time errors, the macro anno
 |---|---|---|---|
 | Nested sealed hierarchies (derived intermediates) | Scala 3 core: flattened, a leaf is written under its own name (`{"Child":{..}}` / `"type":"Child"`) and decoded from its own name at the top level, also when the intermediate's instance is a `ConfiguredCodec` of the sum (its output is used as is, its constructors are dispatched on) | Same, also when the intermediate's instance was derived by Kindlings (`derives KindlingsCodecAsObject`, `implicit val codec = KindlingsCodecAsObject.derived[Parent]`, ...) | Parity |
 | Nested sealed hierarchies (hand-written intermediate instances) | Scala 3 core: the instance is used under the intermediate's name; generic-extras (Scala 2, shapeless flattens to the leaves): the instance is ignored | The instance is used under the intermediate's name, on Scala 2 and 3 | Parity (Scala 3 core) / Difference (generic-extras) |
+| Encoders of hierarchies with a [non-abstract sealed class](custom-integrations.md#sealed-classes-which-are-not-abstract) | Scala 3 core: a compilation error (no `Mirror`); circe-generic (Scala 2): derived, instances of the class itself are a `MatchError` | A compilation error, unless the class has its own `Encoder` | Parity (Scala 3 core) / Difference (circe-generic) |
 | A leaf reachable through several intermediates (diamond) | Written once under its own name; with an intermediate instance, the first intermediate (declaration order) containing it | Same | Parity |
 | Nested hierarchy of case objects with string encoding | Flattened (`ConfiguredEnumCodec` recurses into intermediates and ignores their instances) | Flattened (`enumAsStrings`), also when an intermediate has a user-provided instance | Parity |
 | Wrapper object with superfluous keys | Scala 3 core: the first key (JSON order) naming a known constructor is used, rejected with strict decoding; Scala 2 (circe-generic, generic-extras): the first constructor in coproduct (alphabetical) order found among the keys, accepted also with strict decoding (strict only inside case classes) | Scala 3 core behaviour on both versions | Parity (Scala 3 core) / Difference (Scala 2: key choice, strict wrappers) |
@@ -677,6 +678,8 @@ types).
 | `scala.collection.immutable.::` (non-empty JSON arrays, required fields) | Yes | Yes | Parity |
 | Literal types (also as map keys and case class fields) | Yes | Yes | Parity |
 | Plain (non-case) classes, plain-class/object ADT leaves, non-abstract sealed classes as leaves | Yes | Yes | Parity |
+| Non-abstract sealed classes nested in another sealed type | Yes (a leaf) | No (a compilation error: make the class abstract) | Gap |
+| User-provided codecs of nested sealed traits | Ignored | Ignored | Parity |
 | Multiple parameter lists (with dependent defaults) | Yes | Yes | Parity |
 | User-provided codecs of ADT leaves with a discriminator | Yes (encode/decode the whole leaf object) | Yes (same) | Parity |
 | Codecs of case objects (`derived[Leaf.type]`) | Yes (any JSON object or `null` is the object, which is its `nullValue`) | Yes (same) | Parity |
@@ -1405,7 +1408,7 @@ arrays (`prefixItems`) and `Option[Option[A]]` as an ADT — see the Tapir Schem
 | Case classes | Yes (UBJson object with field names, all parameter lists) |
 | Plain (non-case) classes | Yes (primary-constructor `val`/`var` parameters) |
 | Scala 3 `T \| Null` | Yes (`null` or a `T`) |
-| Nested sealed hierarchies | Yes (flattened to their leaves) |
+| Nested sealed hierarchies | Yes (flattened to their leaves, user-provided codecs of nested sealed traits are ignored) |
 | Value classes | Yes (automatic unwrapping) |
 | Sealed traits (wrapper encoding) | Yes (single-key object wrapping subtype name) |
 | Sealed traits (discriminator encoding) | Yes (via `discriminatorFieldName` config) |

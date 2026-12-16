@@ -117,7 +117,8 @@ No configuration class is needed -- derivation is fully automatic based on the t
 - **Same results as ScalaCheck and the upstream derivations** -- for the same seed, `Arbitrary` generates exactly the
   values that ScalaCheck's own instances and scalacheck-derived generate: case classes generate their fields in order,
   sealed traits pick a subtype with `Gen.oneOf` at the size minus one (nested sealed traits are flattened: every
-  subtype has the same chance, also one reachable through several sealed traits), and `Option`, `Either`, `Try`, collections and
+  subtype has the same chance, also one reachable through several sealed traits; a nested sealed trait with its own
+  `Arbitrary` is a single subtype), and `Option`, `Either`, `Try`, collections and
   maps use ScalaCheck's own generators (`Gen.option`, `Gen.either`, `Gen.buildableOf`, ...). Only containers of a
   recursive type (e.g. `children: List[Tree]`) deviate: they halve the size at each level so that generation
   terminates. Collections shrink with ScalaCheck's own algorithm, and
