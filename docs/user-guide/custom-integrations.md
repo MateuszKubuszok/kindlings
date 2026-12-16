@@ -332,13 +332,22 @@ Here `new Bird(2)` is an `Animal`, but none of the subtypes that can be derived.
 value (encoders, `Show`, `Eq`, `Cogen`, ...) are not derived for such a type:
 
 ```
-The sealed class Bird is not abstract, so a value can be an instance of Bird itself rather than of one of its subtypes,
-and such an instance cannot be derived: make it abstract, or provide an instance for it
+Bird: a sealed class that is not abstract can have instances which are none of its subtypes, and they are not supported
+here. Make it abstract, or (if instances of nested types are used) provide an instance for it
 ```
 
 Make the class abstract, unless you really create its instances - then provide an instance of the type class for it.
-Decoders, schemas and `Arbitrary` are derived, but only for the subtypes. (jsoniter and ubjson support such a class when
-the codec is derived for the class itself, but not when it is nested in another sealed type: there it has to be abstract.)
+Decoders, schemas and `Arbitrary` are derived, but only for the subtypes.
+
+jsoniter and ubjson support such a class when the codec is derived for the class itself, but not when it is nested in
+another sealed type: there it has to be abstract.
+
+A `sealed case class` is derived like any other case class:
+
+| Module | `sealed case class Base(v: Int) extends Root; object Zero extends Base(0)` |
+|--------|----------------------------------------------------------------------------|
+| circe, xml, jsoniter, ubjson, tapir schemas | `Base` is one of the subtypes, next to its own ones: `Zero` is written as `Zero` |
+| other modules | `Base` is a case class and its subtypes are not looked for: `Zero` is the same as `Base(0)` |
 
 ## Testing
 

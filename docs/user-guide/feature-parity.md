@@ -678,7 +678,7 @@ types).
 | `scala.collection.immutable.::` (non-empty JSON arrays, required fields) | Yes | Yes | Parity |
 | Literal types (also as map keys and case class fields) | Yes | Yes | Parity |
 | Plain (non-case) classes, plain-class/object ADT leaves, non-abstract sealed classes as leaves | Yes | Yes | Parity |
-| Non-abstract sealed classes nested in another sealed type | Yes (a leaf) | No (a compilation error: make the class abstract) | Gap |
+| Non-abstract sealed classes nested in another sealed type | Yes (a leaf) | Case classes only (others are a compilation error: make the class abstract) | Gap |
 | User-provided codecs of nested sealed traits | Ignored | Ignored | Parity |
 | Multiple parameter lists (with dependent defaults) | Yes | Yes | Parity |
 | User-provided codecs of ADT leaves with a discriminator | Yes (encode/decode the whole leaf object) | Yes (same) | Parity |

@@ -171,7 +171,7 @@ keys its `fieldNameMapper` gives are computed once per codec instance, on first 
   primary-constructor parameters, read through their `val`/`var` accessors (a parameter without one fails the
   derivation), with all parameter lists; defaults of non-first parameter lists may depend on the preceding parameters.
   A non-abstract sealed class is one of the leaves of its own ADT (when it is nested in another sealed type, it has to
-  be abstract).
+  be a case class or abstract).
 - **Nested sealed hierarchies** are flattened to their leaves (`sealed trait A; sealed trait B extends A; case class
   C() extends B` encodes `C` as a leaf of `A`, not wrapped twice). A `UBJsonValueCodec[B]` that you provide is ignored
   when the codec of `A` is derived, only codecs of the leaves are used (other modules: [nested sealed traits with their own instances](custom-integrations.md#instances-of-nested-sealed-traits)).

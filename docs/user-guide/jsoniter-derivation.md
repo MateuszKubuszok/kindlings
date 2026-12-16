@@ -229,7 +229,8 @@ mapped).
 As in jsoniter-scala, ADT leaves may also be plain (non-case) classes and objects, and a non-abstract sealed class is
 one of its own leaves (`sealed class A; case class B(n: Int) extends A` encodes `new A()` as `{"type":"A"}`). With a
 discriminator, a user-provided `JsonValueCodec` of a leaf encodes and decodes the whole leaf object (it has to write
-the discriminator itself, if wanted). A non-abstract sealed class nested in another sealed type has to be made abstract.
+the discriminator itself, if wanted). A non-abstract sealed class nested in another sealed type has to be a case class
+(then it is a leaf too), otherwise it has to be made abstract.
 
 Nested sealed traits are flattened: with `sealed trait Animal` and `sealed trait Bird extends Animal`, the subtypes of
 `Bird` are leaves of `Animal`. As in jsoniter-scala, a `JsonValueCodec[Bird]` that you provide is ignored when the codec
