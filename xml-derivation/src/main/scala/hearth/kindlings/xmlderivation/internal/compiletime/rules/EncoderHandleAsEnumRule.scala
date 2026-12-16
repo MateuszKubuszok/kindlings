@@ -62,7 +62,7 @@ trait EncoderHandleAsEnumRuleImpl {
       })
 
       def tagged: MIO[Expr[scala.xml.Elem]] =
-        encodeCasesOf[A, A](enumType, ectx.value, subtypes).flatMap {
+        encodeCasesOf[A](enumType, subtypes).flatMap {
           case Some(result) => MIO.pure(result)
           case None         =>
             val err = EncoderDerivationError.UnsupportedType(Type[A].prettyPrint, List("Enum has no children"))
@@ -138,65 +138,50 @@ trait EncoderHandleAsEnumRuleImpl {
          }).map(Rule.matched)
     }
 
-    /** The `match` over `B`'s cases writing each leaf with its discriminator attribute (or inside the element named
-      * after it, without a discriminator). A case that is a nested sealed type gets a nested `match`, so its leaves are
-      * written under their own names.
+    /** The `match` writing each subtype with its discriminator attribute (or inside the element named after it, without
+      * a discriminator).
       */
     @scala.annotation.nowarn("msg=is never used")
-    private def encodeCasesOf[A: EncoderCtx, B: Type](
-        enumB: Enum[B],
-        value: Expr[B],
+    private def encodeCasesOf[A: EncoderCtx](
+        enumType: Enum[A],
         subtypes: List[XmlSubtype]
     ): MIO[Option[Expr[scala.xml.Elem]]] = {
       implicit val XmlConfigT: Type[XmlConfig] = Types.XmlConfig
-      enumB.parMatchOn[MIO, scala.xml.Elem](value) { matched =>
-        import matched.{value as enumCaseValue, Underlying as EnumCase}
-        Log.namedScope(s"Encoding enum case ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
-          val nested: Option[Enum[EnumCase]] =
-            if (!isValueEnum[B] && isNestedXmlSum[EnumCase](hasUserEncoder[A])) Enum.parse[EnumCase].toOption
-            else None
-          nested match {
-            case Some(nestedEnum) =>
-              encodeCasesOf[A, EnumCase](nestedEnum, enumCaseValue, subtypes).flatMap {
-                case Some(result) => MIO.pure(result)
-                case None         =>
-                  val err =
-                    EncoderDerivationError.UnsupportedType(Type[EnumCase].prettyPrint, List("Enum has no children"))
-                  Log.error(err.message) >> MIO.fail(err)
-              }
-            case None =>
-              val nameExpr = nameExprOf[A](subtypeOf[EnumCase](subtypes), ectx.config)
-              // the case's element under a given name (a value of a Java enum / an `Enumeration` has no type to
-              // derive an encoder for: it is an empty element)
-              def caseElem(elementName: Expr[String]): MIO[Expr[scala.xml.Elem]] =
-                if (isValueEnum[B]) MIO.pure(Expr.quote(XmlDerivationUtils.makeEmptyElem(Expr.splice(elementName))))
-                else deriveEncoderRecursively[EnumCase](using ectx.nest(enumCaseValue).copy(elementName = elementName))
-              def withDiscriminator(attribute: Expr[String]): MIO[Expr[scala.xml.Elem]] =
-                caseElem(ectx.elementName).map { elem =>
-                  Expr.quote {
-                    XmlDerivationUtils
-                      .addDiscriminator(Expr.splice(elem), Expr.splice(attribute), Expr.splice(nameExpr))
-                  }
+      parMatchOnSubtypes[A, scala.xml.Elem](enumType, ectx.value, xmlCasesOf(enumType)(hasUserEncoder[A])) {
+        (_, matched) =>
+          import matched.{value as enumCaseValue, Underlying as EnumCase}
+          Log.namedScope(s"Encoding enum case ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
+            val nameExpr = nameExprOf[A](subtypeOf[EnumCase](subtypes), ectx.config)
+            // the case's element under a given name (a value of a Java enum / an `Enumeration` has no type to
+            // derive an encoder for: it is an empty element)
+            def caseElem(elementName: Expr[String]): MIO[Expr[scala.xml.Elem]] =
+              if (isValueEnum[A]) MIO.pure(Expr.quote(XmlDerivationUtils.makeEmptyElem(Expr.splice(elementName))))
+              else deriveEncoderRecursively[EnumCase](using ectx.nest(enumCaseValue).copy(elementName = elementName))
+            def withDiscriminator(attribute: Expr[String]): MIO[Expr[scala.xml.Elem]] =
+              caseElem(ectx.elementName).map { elem =>
+                Expr.quote {
+                  XmlDerivationUtils
+                    .addDiscriminator(Expr.splice(elem), Expr.splice(attribute), Expr.splice(nameExpr))
                 }
-              // without a discriminator: <elementName><CaseName>...</CaseName></elementName>
-              def wrapped: MIO[Expr[scala.xml.Elem]] = caseElem(nameExpr).map { elem =>
-                Expr.quote(XmlDerivationUtils.wrapWithTypeName(Expr.splice(ectx.elementName), Expr.splice(elem)))
               }
-              xmlStaticDiscriminatorOf[A](ectx.evaluatedConfig) match {
-                case Some(Some(attribute)) => withDiscriminator(Expr(attribute))
-                case Some(None)            => wrapped
-                case None                  =>
-                  // evaluatedConfig not available — use runtime check
-                  for {
-                    withAttribute <- withDiscriminator(Expr.quote(Expr.splice(ectx.config).discriminatorAttribute.get))
-                    inWrapper <- wrapped
-                  } yield Expr.quote {
-                    if (Expr.splice(ectx.config).discriminatorAttribute.isDefined) Expr.splice(withAttribute)
-                    else Expr.splice(inWrapper)
-                  }
-              }
+            // without a discriminator: <elementName><CaseName>...</CaseName></elementName>
+            def wrapped: MIO[Expr[scala.xml.Elem]] = caseElem(nameExpr).map { elem =>
+              Expr.quote(XmlDerivationUtils.wrapWithTypeName(Expr.splice(ectx.elementName), Expr.splice(elem)))
+            }
+            xmlStaticDiscriminatorOf[A](ectx.evaluatedConfig) match {
+              case Some(Some(attribute)) => withDiscriminator(Expr(attribute))
+              case Some(None)            => wrapped
+              case None                  =>
+                // evaluatedConfig not available — use runtime check
+                for {
+                  withAttribute <- withDiscriminator(Expr.quote(Expr.splice(ectx.config).discriminatorAttribute.get))
+                  inWrapper <- wrapped
+                } yield Expr.quote {
+                  if (Expr.splice(ectx.config).discriminatorAttribute.isDefined) Expr.splice(withAttribute)
+                  else Expr.splice(inWrapper)
+                }
+            }
           }
-        }
       }
     }
 
@@ -212,7 +197,7 @@ trait EncoderHandleAsEnumRuleImpl {
               MIO.fail(EncoderDerivationError.UnsupportedType(Type[A].prettyPrint, List(reason)))
             case Right(enumType) =>
               ectx.setEnumNameHelper[A] { (value, config) =>
-                caseNameOf[A, A](enumType, value, config, subtypes)
+                caseNameOf[A](enumType, value, config, subtypes)
               } >> ectx.getEnumNameHelper[A].flatMap {
                 case Some(helper) => MIO.pure(helper)
                 case None         =>
@@ -221,28 +206,20 @@ trait EncoderHandleAsEnumRuleImpl {
           }
       }
 
-    private def caseNameOf[A: EncoderCtx, B: Type](
-        enumB: Enum[B],
-        value: Expr[B],
+    private def caseNameOf[A: EncoderCtx](
+        enumType: Enum[A],
+        value: Expr[A],
         config: Expr[XmlConfig],
         subtypes: List[XmlSubtype]
     ): MIO[Expr[String]] =
-      enumB
-        .parMatchOn[MIO, String](value) { matched =>
-          import matched.{value as enumCaseValue, Underlying as EnumCase}
-          val nested: Option[Enum[EnumCase]] =
-            if (!isValueEnum[B] && isNestedXmlSum[EnumCase](hasUserEncoder[A])) Enum.parse[EnumCase].toOption
-            else None
-          nested match {
-            case Some(nestedEnum) => caseNameOf[A, EnumCase](nestedEnum, enumCaseValue, config, subtypes)
-            case None             => MIO.pure(nameExprOf[A](subtypeOf[EnumCase](subtypes), config))
-          }
-        }
-        .flatMap {
-          case Some(result) => MIO.pure(result)
-          case None         =>
-            MIO.fail(EncoderDerivationError.UnsupportedType(Type[B].prettyPrint, List("Enum has no children")))
-        }
+      parMatchOnSubtypes[A, String](enumType, value, xmlCasesOf(enumType)(hasUserEncoder[A])) { (_, matched) =>
+        import matched.Underlying as EnumCase
+        MIO.pure(nameExprOf[A](subtypeOf[EnumCase](subtypes), config))
+      }.flatMap {
+        case Some(result) => MIO.pure(result)
+        case None         =>
+          MIO.fail(EncoderDerivationError.UnsupportedType(Type[A].prettyPrint, List("Enum has no children")))
+      }
   }
 
 }

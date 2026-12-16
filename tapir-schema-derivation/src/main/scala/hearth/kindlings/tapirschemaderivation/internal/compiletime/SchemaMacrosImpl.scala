@@ -10,7 +10,6 @@ import hearth.kindlings.tapirschemaderivation.{KindlingsSchema, PreferSchemaConf
 import hearth.kindlings.tapirschemaderivation.internal.runtime.TapirSchemaUtils
 import sttp.tapir.{Schema, SchemaType}
 import sttp.tapir.Schema.SName
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 
 trait SchemaMacrosImpl
     extends hearth.kindlings.derivation.compiletime.DerivationTimeout
@@ -620,7 +619,7 @@ trait SchemaMacrosImpl
         )
     }
 
-    val children = StableChildrenOrder.directChildren(SchemaMacrosImpl.this)(e)
+    val children = directSubtypesOf(e)
 
     // Verify all children are singletons
     val nonSingletons = children.collect { case (childName, child) =>
@@ -720,10 +719,8 @@ trait SchemaMacrosImpl
     // Nested sealed hierarchies are flattened to their leaves when the JSON library encodes only the leaves.
     val children: List[(String, ??<:[A])] =
       if (sctx.jsonCfg.flattensNestedSubtypes)
-        StableChildrenOrder
-          .exhaustiveChildren(SchemaMacrosImpl.this)(e)
-          .getOrElse(StableChildrenOrder.directChildren(SchemaMacrosImpl.this)(e))
-      else StableChildrenOrder.directChildren(SchemaMacrosImpl.this)(e)
+        leafSubtypesOf(e)
+      else directSubtypesOf(e)
     // circe writes a non-object child as `{"Name": value}` even with a discriminator
     val wrapNonObjects: Boolean = sctx.jsonCfg.wrapsNonObjectSubtypesWithDiscriminator
     val typeAnnsExpr: Expr[List[Any]] = typeAnnotationsExpr[A]

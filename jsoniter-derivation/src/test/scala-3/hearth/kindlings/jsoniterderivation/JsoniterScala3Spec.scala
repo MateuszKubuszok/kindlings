@@ -65,6 +65,14 @@ final class JsoniterScala3Spec extends MacroSuite {
 
   group("Scala 3 union types") {
 
+    test("a Java enum in a union is flattened to its constants") {
+      type Timeout = Parrot | java.util.concurrent.TimeUnit
+      val codec = KindlingsJsonValueCodec.derived[Timeout]
+      val days: Timeout = java.util.concurrent.TimeUnit.DAYS
+      writeToString[Timeout](days)(codec) ==> "\"DAYS\""
+      readFromString[Timeout]("\"DAYS\"")(codec) ==> days
+    }
+
     test("case class union round-trip (first variant)") {
       val codec = KindlingsJsonValueCodec.derived[ParrotOrHamster]
       val value: ParrotOrHamster = Parrot("Polly", 100)

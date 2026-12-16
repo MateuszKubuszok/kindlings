@@ -8,7 +8,6 @@ import hearth.fp.syntax.*
 import hearth.std.*
 
 import org.scalacheck.Gen
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 
 trait ArbitraryHandleAsEnumRuleImpl { this: ArbitraryMacrosImpl & MacroCommons & StdExtensions =>
 
@@ -29,11 +28,10 @@ trait ArbitraryHandleAsEnumRuleImpl { this: ArbitraryMacrosImpl & MacroCommons &
       // The children, with nested sealed traits flattened into their subtypes (each subtype once, even when reachable
       // through several sealed traits), like scalacheck-derived: every leaf has the same chance, and the size goes down
       // once per sealed hierarchy, not once per nesting level.
-      val childrenList = StableChildrenOrder.inStableOrder(ArbitraryHandleAsEnumRuleImpl.this)(
-        // (the members of a union type are types of their own, e.g. `Option[String] | List[Int]`: never flattened)
-        if (Type.isUnionType[A]) enumData.directChildren.toList
-        else flattenNestedSealed[A](enumData.directChildren.toList, 0)
-      )
+      // (the members of a union type are types of their own, e.g. `Option[String] | List[Int]`: never flattened)
+      val childrenList =
+        if (Type.isUnionType[A]) directSubtypesOf(enumData)
+        else subtypesOf(enumData, enumCasesOf(enumData).expandWhere(isFlattened(_)))
 
       childrenList match {
         case Nil =>
@@ -77,36 +75,18 @@ trait ArbitraryHandleAsEnumRuleImpl { this: ArbitraryMacrosImpl & MacroCommons &
       }
     }
 
-    /** Replaces every nested sealed trait without an `Arbitrary` of its own in scope by its subtypes, dropping
-      * duplicates (a subtype reachable through several sealed traits).
+    /** Whether the subtypes of a nested sealed type are generated as if they were direct ones: it has no `Arbitrary` of
+      * its own in scope, and it is not a type with a dedicated rule.
       */
-    private def flattenNestedSealed[A: Type](children: List[(String, ??<:[A])], depth: Int): List[(String, ??<:[A])] = {
-      val flattened = children.flatMap { case entry @ (_, child) =>
-        import child.Underlying as C
-        val nested =
-          if (depth > 16 || !Type[C].isSealed || Type.isUnionType[C] || CaseClass.parse[C].toOption.isDefined) None
-          else if (Type[C] match { case IsOption(_) | IsCollection(_) | IsMap(_) => true; case _ => false }) None
-          else if (
-            ArbitraryTypes
-              .Arbitrary[C]
-              .summonExprIgnoring(ArbitraryUseImplicitRule.ignoredImplicits*)
-              .toOption
-              .isDefined
-          )
-            None
-          else Enum.parse[C].toOption
-        nested match {
-          case Some(nestedEnum) =>
-            flattenNestedSealed[C](nestedEnum.directChildren.toList, depth + 1).asInstanceOf[List[(String, ??<:[A])]]
-          case None => List(entry)
-        }
-      }
-      // (by name and type: e.g. the values of a Scala 2 `Enumeration` all have the same type)
-      flattened.foldLeft(List.empty[(String, ??<:[A])]) { case (acc, entry @ (name, child)) =>
-        import child.Underlying as C
-        if (acc.exists { case (seenName, seen) => seenName == name && seen.Underlying =:= Type[C] }) acc
-        else acc :+ entry
-      }
+    private def isFlattened(nested: ??<:[?]): Boolean = {
+      import nested.Underlying as C
+      def hasDedicatedRule = CaseClass.parse[C].toOption.isDefined || (Type[C] match {
+        case IsOption(_) | IsCollection(_) | IsMap(_) => true
+        case _                                        => false
+      })
+      def hasUserInstance =
+        ArbitraryTypes.Arbitrary[C].summonExprIgnoring(ArbitraryUseImplicitRule.ignoredImplicits*).toOption.isDefined
+      !Type.isUnionType[C] && !hasDedicatedRule && !hasUserInstance
     }
 
     private def isTry[A: Type]: Boolean = {

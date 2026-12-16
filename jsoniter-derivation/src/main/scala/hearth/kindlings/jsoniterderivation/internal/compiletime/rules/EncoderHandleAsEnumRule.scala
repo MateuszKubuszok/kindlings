@@ -80,9 +80,7 @@ trait EncoderHandleAsEnumRuleImpl {
         SingletonValue.unapply(child.Underlying).isDefined
       }
 
-      // Build a type match on exhaustive (leaf) children instead of using
-      // enumm.parMatchOn, which dispatches on directChildren and would match
-      // intermediate sealed traits, causing nested wrapper encoding.
+      // Not `Enum.parMatchOn`, since the leaves might include `A` itself (see `adtLeaves`), which is not its own case.
       NonEmptyList.fromList(childrenList) match {
         case None =>
           val err = CodecDerivationError.NoChildrenInSealedTrait(Type[A].prettyPrint)

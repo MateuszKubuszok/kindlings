@@ -7,7 +7,6 @@ import hearth.std.*
 
 import hearth.kindlings.ubjsonderivation.{UBJsonConfig, UBJsonReader, UBJsonValueCodec, UBJsonWriter}
 import hearth.kindlings.ubjsonderivation.annotations.{fieldName as fieldNameAnn, named, stringified, transientField}
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 import hearth.kindlings.ubjsonderivation.internal.runtime.UBJsonDerivationUtils
 
 trait CodecMacrosImpl
@@ -163,9 +162,7 @@ trait CodecMacrosImpl
     * so that its subtypes match first) when it is a non-abstract sealed class.
     */
   private[compiletime] def adtLeaves[A: Type](enumm: Enum[A]): List[(String, ??<:[A])] = {
-    val children: List[(String, ??<:[A])] = StableChildrenOrder
-      .exhaustiveChildren(CodecMacrosImpl.this)(enumm)
-      .getOrElse(StableChildrenOrder.directChildren(CodecMacrosImpl.this)(enumm))
+    val children = leafSubtypesOf(enumm)
     val isBaseALeaf = !Type[A].isAbstract && !Type[A].isTrait && !Type[A].isEnumeration && !isJavaEnumType[A] &&
       !children.exists(_._2.Underlying =:= Type[A]) && ProductType.asLeaf[A].isDefined
     if (isBaseALeaf) children :+ (Type[A].shortName -> Type[A].as_??<:[A]) else children

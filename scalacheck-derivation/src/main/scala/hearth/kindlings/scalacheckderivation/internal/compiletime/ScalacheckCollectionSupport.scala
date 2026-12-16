@@ -3,7 +3,6 @@ package hearth.kindlings.scalacheckderivation.internal.compiletime
 import hearth.MacroCommons
 import hearth.fp.effect.*
 import hearth.std.*
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 
 /** Shared by the Arbitrary/Shrink/Cogen collection and map rules (issue kubuszok/kindlings#218).
   *
@@ -11,7 +10,8 @@ import hearth.kindlings.derivation.compiletime.StableChildrenOrder
   * intermediate `CtorResult` (e.g. `List[E]` for `cats.data.NonEmptyList[E]`). The rules must therefore read through
   * `asIterable` and construct through `build`, never by casting.
   */
-trait ScalacheckCollectionSupport { this: MacroCommons & StdExtensions =>
+trait ScalacheckCollectionSupport extends hearth.kindlings.derivation.compiletime.EnumCasesSupport {
+  this: MacroCommons & StdExtensions =>
 
   /** Emits `(items: List[Item]) => Either[Any, A]`: fills the provider's `factory` builder with `items` and runs the
     * provider's smart constructor (`build`). Every predefined `CtorLikeOf` variant is normalized to an `Either` whose
@@ -127,17 +127,17 @@ trait ScalacheckCollectionSupport { this: MacroCommons & StdExtensions =>
     Type[A].asUntyped.baseClasses.exists(base => unordered.exists(base.sameTypeConstructorAs(_)))
   }
 
-  /** Emits `(value: A) => Int` returning the index (in `directChildren` order) of the case `value` belongs to, using a
-    * real pattern match (`Enum.matchOn`) - so type classes derived per case can be dispatched to exactly the matching
-    * case, instead of trying each case's instance until one does not throw (which silently picked the wrong case, e.g.
-    * a singleton case's identity instance accepts every value).
+  /** Emits `(value: A) => Int` returning the index (in `directSubtypesOf` order) of the case `value` belongs to, using
+    * a real pattern match (`matchOnSubtypes`) - so type classes derived per case can be dispatched to exactly the
+    * matching case, instead of trying each case's instance until one does not throw (which silently picked the wrong
+    * case, e.g. a singleton case's identity instance accepts every value).
     */
   @scala.annotation.nowarn("msg=is never used")
   protected def enumOrdinalFn[A: Type](enumData: Enum[A]): MIO[Expr[A => Int]] = {
     implicit val IntT: Type[Int] = Type.of[Int]
     implicit val OrdinalFnT: Type[A => Int] = Type.of[A => Int]
     val cases: List[??] =
-      StableChildrenOrder.directChildren(ScalacheckCollectionSupport.this)(enumData).map { case (_, child) =>
+      directSubtypesOf(enumData).map { case (_, child) =>
         import child.Underlying as Child
         Type[Child].as_??
       }
@@ -153,11 +153,10 @@ trait ScalacheckCollectionSupport { this: MacroCommons & StdExtensions =>
 
   private def enumOrdinalBody[A: Type](enumData: Enum[A], cases: List[??], value: Expr[A]): MIO[Expr[Int]] = {
     implicit val IntT: Type[Int] = Type.of[Int]
-    enumData
-      .matchOn[MIO, Int](value) { matched =>
-        import matched.Underlying as Case
-        MIO.pure(Expr(cases.indexWhere(tpe => tpe.Underlying =:= Type[Case])))
-      }
+    matchOnSubtypes[A, Int](enumData, value, directCasesOf(enumData)) { (_, matched) =>
+      import matched.Underlying as Case
+      MIO.pure(Expr(cases.indexWhere(tpe => tpe.Underlying =:= Type[Case])))
+    }
       .map(_.getOrElse(Expr(-1)))
   }
 }

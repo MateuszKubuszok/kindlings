@@ -14,13 +14,13 @@ import hearth.kindlings.xmlderivation.annotations.{
   xmlUnwrapped,
   xmlWrapper
 }
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
+import hearth.kindlings.derivation.compiletime.EnumCasesSupport
 
 /** Where each field of a case class goes in its element (attribute, child element, text content, repeated child
   * elements, inside a wrapper element) and the subtypes of a sealed hierarchy, decided once for the encoder and the
   * decoder, so that the decoder reads what the encoder writes.
   */
-trait XmlFieldLayouts extends XmlTextValues {
+trait XmlFieldLayouts extends XmlTextValues with EnumCasesSupport {
   this: MacroCommons & StdExtensions & AnnotationSupport =>
 
   // --- Subtypes of sealed traits / enums ---
@@ -58,29 +58,19 @@ trait XmlFieldLayouts extends XmlTextValues {
     else evaluatedConfig.map(_.discriminatorAttribute)
   }
 
-  /** Whether `C` is a subtype that has subtypes of its own to flatten: a sealed type that is not a singleton and has no
-    * user-provided instance.
+  /** How a value of a sealed hierarchy is split into subtypes: nested sealed types are flattened (their subtypes are
+    * written with their own names), unless they have a user-provided instance.
     */
-  def isNestedXmlSum[C: Type](hasUserInstance: ?? => Boolean): Boolean =
-    SingletonValue.unapply(Type[C]).isEmpty && !Type[C].isJavaEnum && !Type[C].isEnumeration &&
-      Enum.parse[C].toOption.isDefined && !hasUserInstance(Type[C].as_??)
+  def xmlCasesOf[A](enumm: Enum[A])(hasUserInstance: ?? => Boolean): Enum.Cases[A] =
+    enumCasesOf(enumm).expandWhere(nested => !hasUserInstance(nested.Underlying.as_??))
 
-  /** The leaves of a sealed hierarchy, in the build-independent order: nested sealed subtypes are flattened (their
-    * leaves are written with their own names), unless they have a user-provided instance.
-    */
-  def xmlSubtypesOf[A: Type](enumm: Enum[A])(hasUserInstance: ?? => Boolean): List[XmlSubtype] = {
+  /** The subtypes in [[xmlCasesOf]], in the build-independent order. */
+  def xmlSubtypesOf[A](enumm: Enum[A])(hasUserInstance: ?? => Boolean): List[XmlSubtype] = {
     implicit val xmlNameT: Type[xmlName] = XmlNameAnnotationType
-    def leaves[B: Type](enumB: Enum[B], depth: Int): List[XmlSubtype] =
-      StableChildrenOrder.directChildren(XmlFieldLayouts.this)(enumB).flatMap { case (name, child) =>
-        import child.Underlying as C
-        val nested: Option[Enum[C]] =
-          if (depth < 32 && isNestedXmlSum[C](hasUserInstance)) Enum.parse[C].toOption else None
-        nested match {
-          case Some(enumC) => leaves[C](enumC, depth + 1)
-          case None        => List(XmlSubtype(name, getTypeAnnotationStringArg[xmlName, C], Type[C].as_??))
-        }
-      }
-    leaves[A](enumm, 0)
+    subtypesOf(enumm, xmlCasesOf(enumm)(hasUserInstance)).map { case (name, subtype) =>
+      import subtype.Underlying as Subtype
+      XmlSubtype(name, getTypeAnnotationStringArg[xmlName, Subtype], Type[Subtype].as_??)
+    }
   }
 
   /** The cases of `A` when it is an enum whose every case is a singleton (case objects, parameterless Scala 3 enum
