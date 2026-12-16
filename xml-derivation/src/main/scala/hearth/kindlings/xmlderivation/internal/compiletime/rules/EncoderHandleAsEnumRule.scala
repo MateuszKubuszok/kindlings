@@ -148,7 +148,7 @@ trait EncoderHandleAsEnumRuleImpl {
     ): MIO[Option[Expr[scala.xml.Elem]]] = {
       implicit val XmlConfigT: Type[XmlConfig] = Types.XmlConfig
       parMatchOnSubtypes[A, scala.xml.Elem](enumType, ectx.value, xmlCasesOf(enumType)(hasUserEncoder[A])) {
-        (_, matched) =>
+        (subtype, matched) =>
           import matched.{value as enumCaseValue, Underlying as EnumCase}
           Log.namedScope(s"Encoding enum case ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
             val nameExpr = nameExprOf[A](subtypeOf[EnumCase](subtypes), ectx.config)
@@ -156,7 +156,11 @@ trait EncoderHandleAsEnumRuleImpl {
             // derive an encoder for: it is an empty element)
             def caseElem(elementName: Expr[String]): MIO[Expr[scala.xml.Elem]] =
               if (isValueEnum[A]) MIO.pure(Expr.quote(XmlDerivationUtils.makeEmptyElem(Expr.splice(elementName))))
-              else deriveEncoderRecursively[EnumCase](using ectx.nest(enumCaseValue).copy(elementName = elementName))
+              else {
+                val caseCtx = ectx.nest(enumCaseValue).copy(elementName = elementName)
+                if (subtype.isRemainder) deriveEncoderOfClass[EnumCase](using caseCtx)
+                else deriveEncoderRecursively[EnumCase](using caseCtx)
+              }
             def withDiscriminator(attribute: Expr[String]): MIO[Expr[scala.xml.Elem]] =
               caseElem(ectx.elementName).map { elem =>
                 Expr.quote {

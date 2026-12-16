@@ -167,15 +167,22 @@ trait CodecMacrosImpl
   }
 
   private def isBaseALeaf[A: Type](enumm: Enum[A]): Boolean =
-    remaindersOf(enumCasesOf(enumm)).nonEmpty && ProductType.asLeaf[A].isDefined
+    isRemainderOf[A, A](enumCasesOf(enumm)) && ProductType.asLeaf[A].isDefined
 
-  /** Fails when a value of `A` could be an instance of a non-abstract sealed class which is not one of [[adtLeaves]].
+  /** The cases for [[adtLeaves]]. */
+  private[compiletime] def adtCases[A: Type](enumm: Enum[A]): Enum.Cases[A] =
+    leafCasesOf(enumm).withRemainders { remainder =>
+      import remainder.Underlying as Remainder
+      val isLeaf =
+        if (Type[Remainder] =:= Type[A]) isBaseALeaf(enumm) else CaseClass.parse[Remainder].toOption.isDefined
+      if (isLeaf) Enum.RemainderPolicy.Handle else Enum.RemainderPolicy.Fail
+    }
+
+  /** A non-abstract sealed class which is a leaf because of its own instances: they are coded as a product, since the
+    * codec of the class itself is the codec of the whole sealed type.
     */
-  private[compiletime] def checkAllInstancesHaveLeaves[A: Type](enumm: Enum[A]): MIO[Unit] =
-    remaindersOf(leafCasesOf(enumm))
-      .filterNot(_.Underlying =:= Type[A] && isBaseALeaf(enumm))
-      .headOption
-      .fold(MIO.pure(()))(failOnRemainder[Unit](_, "make it abstract"))
+  private[compiletime] def sealedClassAsLeaf[A: Type, Leaf: Type](enumm: Enum[A]): Option[ProductType[Leaf]] =
+    if (isRemainderOf[A, Leaf](adtCases(enumm))) ProductType.asLeaf[Leaf] else None
 
   /** The key override of a field: `@fieldName`, or (as jsoniter-scala, whose only field-rename annotation it is)
     * `@named`.

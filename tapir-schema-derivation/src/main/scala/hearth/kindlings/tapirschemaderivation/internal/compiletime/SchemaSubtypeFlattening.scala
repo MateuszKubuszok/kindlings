@@ -42,11 +42,7 @@ trait SchemaSubtypeFlattening extends EnumCasesSupport {
     def instanceOf(tpe: ??): Option[Expr[Boolean]] =
       instances.getOrElseUpdate(tpe.Underlying.plainPrint, jsonCfg.nestedSubtypeInstance(tpe))
     def entriesOf[B](enumm: Enum[B]): List[SubtypeEntry] =
-      enumCasesOf(enumm)
-        .expandWhere(nested => instanceOf(nested.Underlying.as_??).isEmpty)
-        .toList
-        .flatMap(_.subtypes.toList)
-        .filterNot(_.isRemainder)
+      supportedSubtypesOf(enumCasesOf(enumm).expandWhere(nested => instanceOf(nested.Underlying.as_??).isEmpty))
         .map { subtype =>
           import subtype.tpe.Underlying as Subtype
           val tpe = Type[Subtype].as_??

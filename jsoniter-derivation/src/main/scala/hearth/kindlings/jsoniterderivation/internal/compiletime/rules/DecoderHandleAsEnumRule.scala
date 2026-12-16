@@ -74,7 +74,8 @@ trait DecoderHandleAsEnumRuleImpl {
                   wrapper <-
                     if (isEnumerationOrJavaEnum || dctx.evaluatedConfig.exists(_.discriminatorFieldName.isDefined))
                       MIO.pure(None)
-                    else deriveChildDecoder[A, ChildType](childName).map(Some(_))
+                    else
+                      deriveChildDecoder[A, ChildType](childName, sealedClassAsLeaf[A, ChildType](enumm)).map(Some(_))
                   inline <-
                     if (isEnumerationOrJavaEnum || dctx.evaluatedConfig.exists(_.discriminatorFieldName.isEmpty))
                       MIO.pure(None)
@@ -419,14 +420,14 @@ trait DecoderHandleAsEnumRuleImpl {
     /** A wrapper-mode leaf decoder: the leaf's name and its decoding (of the value under the leaf's key). */
     @scala.annotation.nowarn("msg=is never used|unused explicit parameter")
     private def deriveChildDecoder[A: DecoderCtx, ChildType: Type](
-        childName: String
+        childName: String,
+        sealedClass: Option[ProductType[ChildType]]
     ): MIO[(Expr[String], Expr[JsonReader] => Expr[A])] = {
       implicit val JsonReaderT: Type[JsonReader] = CTypes.JsonReader
       val leafName = enumLeafNameExpr[A, ChildType](childName, dctx.config, dctx.evaluatedConfig)
 
-      // A non-abstract sealed base as its own leaf: deriving it recursively would be this codec.
       val baseAsLeaf: Option[ProductType[ChildType]] =
-        if (Type[ChildType] =:= Type[A]) ProductType.asLeaf[ChildType] else None
+        sealedClass.filter(_ => Type[ChildType] =:= Type[A] || !hasUserCodecAsLeaf[ChildType])
 
       if (baseAsLeaf.isDefined)
         DecoderHandleAsCaseClassRule
@@ -586,7 +587,7 @@ trait DecoderHandleAsEnumRuleImpl {
                   }
               case None =>
                 // Non-singleton, non-case-class: fall back to wrapper-style decoder
-                deriveChildDecoder[A, ChildType](childName).map { case (leafName, decode) =>
+                deriveChildDecoder[A, ChildType](childName, None).map { case (leafName, decode) =>
                   (leafName, (readerExpr: Expr[JsonReader], _: Expr[Boolean]) => decode(readerExpr))
                 }
             }

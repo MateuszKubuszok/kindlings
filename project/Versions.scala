@@ -19,7 +19,7 @@ object versions {
   val platforms = List(VirtualAxis.jvm, VirtualAxis.js, VirtualAxis.native)
 
   // Dependencies.
-  val hearth = "0.4.6-26-g360fee16-SNAPSHOT"
+  val hearth = "0.4.6-29-g604bd52b-SNAPSHOT"
   val kindProjector = "0.13.4"
   val avro = "1.12.2"
   val avro4s213 = "4.1.2"

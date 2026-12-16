@@ -101,10 +101,7 @@ trait DecoderHandleAsEnumRuleImpl {
                       }
                     MIO.pure((wrapper, inline, asString))
                   case None =>
-                    // A non-abstract sealed base as its own leaf: deriving it recursively would be this codec.
-                    val baseAsLeaf: Option[ProductType[ChildType]] =
-                      if (Type[ChildType] =:= Type[A]) ProductType.asLeaf[ChildType] else None
-                    val wrapperMIO: MIO[Expr[ChildType]] = baseAsLeaf match {
+                    val wrapperMIO: MIO[Expr[ChildType]] = sealedClassAsLeaf[A, ChildType](enumm) match {
                       case Some(product) =>
                         DecoderHandleAsCaseClassRule
                           .decodeCaseClassFields[ChildType](product)(using dctx.nest[ChildType](dctx.reader))

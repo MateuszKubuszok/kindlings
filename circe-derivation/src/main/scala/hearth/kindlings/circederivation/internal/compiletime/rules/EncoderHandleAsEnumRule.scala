@@ -144,6 +144,7 @@ trait EncoderHandleAsEnumRuleImpl {
               else MIO.pure(Expr(false))
             val caseJsonMIO: MIO[Expr[Json]] =
               if (isEnumerationOrJavaEnum) MIO.pure(Expr.quote(Json.obj()))
+              else if (subtype.isRemainder) deriveEncoderOfClass[EnumCase](using ectx.nest(enumCaseValue))
               else deriveEncoderRecursively[EnumCase](using ectx.nest(enumCaseValue))
             caseJsonMIO
               .flatMap(caseJson => isKindlingsSumMIO.map(isKindlingsSumExpr => (caseJson, isKindlingsSumExpr)))

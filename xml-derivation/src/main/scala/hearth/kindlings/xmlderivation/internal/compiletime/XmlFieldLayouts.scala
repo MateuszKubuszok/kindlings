@@ -28,7 +28,7 @@ trait XmlFieldLayouts extends XmlTextValues with EnumCasesSupport {
   /** A leaf subtype: its name in the source, the name set with `@xmlName` (used as it is, not transformed by
     * `constructorNameMapper`), and its type.
     */
-  final case class XmlSubtype(rawName: String, customName: Option[String], tpe: ??) {
+  final case class XmlSubtype(rawName: String, customName: Option[String], tpe: ??, isRemainder: Boolean = false) {
 
     /** The name with a configuration known at compile time. */
     def nameWith(config: XmlConfig): String = customName.getOrElse(config.constructorNameMapper(rawName))
@@ -70,9 +70,14 @@ trait XmlFieldLayouts extends XmlTextValues with EnumCasesSupport {
   /** The subtypes in [[xmlCasesOf]], in the build-independent order. */
   def xmlSubtypesOf[A](enumm: Enum[A])(hasUserInstance: ?? => Boolean): List[XmlSubtype] = {
     implicit val xmlNameT: Type[xmlName] = XmlNameAnnotationType
-    subtypesOf(xmlCasesOf(enumm)(hasUserInstance)).map { case (name, subtype) =>
-      import subtype.Underlying as Subtype
-      XmlSubtype(name, getTypeAnnotationStringArg[xmlName, Subtype], Type[Subtype].as_??)
+    supportedSubtypesOf(xmlCasesOf(enumm)(hasUserInstance)).map { subtype =>
+      import subtype.tpe.Underlying as Subtype
+      XmlSubtype(
+        subtype.name,
+        getTypeAnnotationStringArg[xmlName, Subtype],
+        Type[Subtype].as_??,
+        subtype.isRemainder
+      )
     }
   }
 

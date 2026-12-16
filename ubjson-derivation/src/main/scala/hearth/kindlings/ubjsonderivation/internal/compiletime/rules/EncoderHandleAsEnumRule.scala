@@ -2,9 +2,7 @@ package hearth.kindlings.ubjsonderivation.internal.compiletime
 package rules
 
 import hearth.MacroCommons
-import hearth.fp.data.NonEmptyList
 import hearth.fp.effect.*
-import hearth.fp.syntax.*
 import hearth.std.*
 
 import hearth.kindlings.ubjsonderivation.UBJsonWriter
@@ -40,40 +38,30 @@ trait EncoderHandleAsEnumRuleImpl {
         SingletonValue.unapply(child.Underlying).isDefined
       }
 
-      NonEmptyList.fromList(childrenList) match {
-        case None =>
+      // ADT leaves (Java enum values) mapping to the same name fail the derivation (names known at compile time)
+      val collisionCheck: MIO[Unit] = ectx.evaluatedConfig match {
+        case Some(config) if !Type[A].isEnumeration =>
+          checkDiscriminatorValueCollisions[A](childrenList.map { case (childName, child) =>
+            import child.Underlying as Child
+            if (isJavaEnumType[A]) config.javaEnumValueNameMapper(childName)
+            else
+              namedAnnotationOf[Child].getOrElse(
+                config.adtLeafClassNameMapper(adtLeafFullName[A, Child](childName))
+              )
+          })
+        case _ => MIO.pure(())
+      }
+
+      collisionCheck >> parMatchOnSubtypes[A, Unit](enumm, ectx.value, adtCases(enumm)) { (subtype, matched) =>
+        import matched.{value as enumCaseValue, Underlying as EnumCase}
+        Log.namedScope(s"Encoding enum case ${subtype.name}: ${Type[EnumCase].prettyPrint}") {
+          encodeLeaf[A, EnumCase](subtype.name, enumCaseValue, isValueEnum, allCaseObjects, subtype.isRemainder)
+        }
+      }.flatMap {
+        case Some(result) => MIO.pure(result)
+        case None         =>
           val err = CodecDerivationError.NoChildrenInSealedTrait(Type[A].prettyPrint)
           Log.error(err.message) >> MIO.fail(err)
-        case Some(children) =>
-          // ADT leaves (Java enum values) mapping to the same name fail the derivation (names known at compile time)
-          val collisionCheck: MIO[Unit] = ectx.evaluatedConfig match {
-            case Some(config) if !Type[A].isEnumeration =>
-              checkDiscriminatorValueCollisions[A](childrenList.map { case (childName, child) =>
-                import child.Underlying as Child
-                if (isJavaEnumType[A]) config.javaEnumValueNameMapper(childName)
-                else
-                  namedAnnotationOf[Child].getOrElse(
-                    config.adtLeafClassNameMapper(adtLeafFullName[A, Child](childName))
-                  )
-              })
-            case _ => MIO.pure(())
-          }
-
-          checkAllInstancesHaveLeaves[A](enumm) >> collisionCheck >> children
-            .parTraverse { case (caseName, child) =>
-              import child.Underlying as EnumCase
-              MIO.scoped { runSafe =>
-                val mc: MatchCase[Expr[EnumCase]] = MatchCase.typeMatch[EnumCase](caseName)
-                mc.map { (enumCaseValue: Expr[EnumCase]) =>
-                  runSafe {
-                    Log.namedScope(s"Encoding enum case $caseName: ${Type[EnumCase].prettyPrint}") {
-                      encodeLeaf[A, EnumCase](caseName, enumCaseValue, isValueEnum, allCaseObjects)
-                    }
-                  }
-                }
-              }
-            }
-            .map(matchCases => ectx.value.matchOn[Unit](matchCases.toNonEmptyVector))
       }
     }
 
@@ -82,7 +70,8 @@ trait EncoderHandleAsEnumRuleImpl {
         caseName: String,
         enumCaseValue: Expr[EnumCase],
         isValueEnum: Boolean,
-        allCaseObjects: Boolean
+        allCaseObjects: Boolean,
+        isRemainder: Boolean
     ): MIO[Expr[Unit]] = {
       implicit val UnitT: Type[Unit] = CTypes.Unit
       implicit val UBJsonWriterT: Type[UBJsonWriter] = CTypes.UBJsonWriter
@@ -102,8 +91,7 @@ trait EncoderHandleAsEnumRuleImpl {
       // Full encoding for wrapper mode
       val fullEncMIO: MIO[Expr[Unit]] =
         if (isValueEnum || isSingleton) MIO.pure(Expr.quote(()): Expr[Unit])
-        else if (Type[EnumCase] =:= Type[A])
-          // A non-abstract sealed base as its own leaf: deriving it recursively would be this codec.
+        else if (isRemainder)
           ProductType.asLeaf[EnumCase] match {
             case Some(product) =>
               EncoderHandleAsCaseClassRule.encodeCaseClassFields[EnumCase](product)(using ectx.nest(enumCaseValue))

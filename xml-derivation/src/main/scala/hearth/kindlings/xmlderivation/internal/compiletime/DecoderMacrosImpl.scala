@@ -324,22 +324,33 @@ trait DecoderMacrosImpl
       }
 
   private def deriveDecoderViaRules[A: DecoderCtx]: MIO[Expr[Either[XmlDecodingError, A]]] =
+    applyDecoderDerivationRules[A](
+      Rules(
+        DecoderUseImplicitWhenAvailableRule,
+        DecoderDerivationPolicyRule,
+        DecoderHandleAsValueTypeRule,
+        DecoderHandleAsBuiltInRule,
+        DecoderHandleAsOptionRule,
+        // DecoderHandleAsCollectionRule now handles maps too (single IsCollection parse + IsMapOf dispatch),
+        // so the standalone DecoderHandleAsMapRule is no longer in the chain (its object is kept for
+        // decodeMapEntries).
+        DecoderHandleAsCollectionRule,
+        DecoderHandleAsSingletonRule,
+        DecoderHandleAsCaseClassRule,
+        DecoderHandleAsEnumRule
+      )
+    )
+
+  /** As a class which is not sealed, for `Enum.Case.Subtype.isRemainder`. */
+  protected def deriveDecoderOfClass[A: DecoderCtx]: MIO[Expr[Either[XmlDecodingError, A]]] =
+    applyDecoderDerivationRules[A](Rules(DecoderHandleAsSingletonRule, DecoderHandleAsCaseClassRule))
+
+  private def applyDecoderDerivationRules[A: DecoderCtx](
+      rules: Rules[DecoderDerivationRule]
+  ): MIO[Expr[Either[XmlDecodingError, A]]] =
     Log
       .namedScope(s"Deriving XML decoder via rules for type ${Type[A].prettyPrint}") {
-        Rules(
-          DecoderUseImplicitWhenAvailableRule,
-          DecoderDerivationPolicyRule,
-          DecoderHandleAsValueTypeRule,
-          DecoderHandleAsBuiltInRule,
-          DecoderHandleAsOptionRule,
-          // DecoderHandleAsCollectionRule now handles maps too (single IsCollection parse + IsMapOf dispatch),
-          // so the standalone DecoderHandleAsMapRule is no longer in the chain (its object is kept for
-          // decodeMapEntries).
-          DecoderHandleAsCollectionRule,
-          DecoderHandleAsSingletonRule,
-          DecoderHandleAsCaseClassRule,
-          DecoderHandleAsEnumRule
-        )(_[A]).flatMap {
+        rules(_[A]).flatMap {
           case Right(result) =>
             Log.info(s"Derived XML decoder for ${Type[A].prettyPrint}: ${result.prettyPrint}") >>
               MIO.pure(result)

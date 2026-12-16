@@ -300,7 +300,7 @@ trait SchemaMacrosImpl
   }
 
   private def deriveSchemaRecursivelyViaRules[A: SchemaCtx]: MIO[Expr[Schema[A]]] =
-    Log.namedScope(s"deriveSchemaRecursively[${Type[A].prettyPrint}]") {
+    applySchemaRules[A](
       Rules(
         SchemaUseSelfRefWhenRecursiveRule,
         SchemaUseImplicitWhenAvailableRule,
@@ -314,7 +314,31 @@ trait SchemaMacrosImpl
         SchemaHandleAsSingletonRule,
         SchemaHandleAsCaseClassRule,
         SchemaHandleAsEnumRule
-      )(_[A]).flatMap {
+      )
+    )
+
+  /** The schema of one of `cases`. A remainder is described as a class which is not sealed. */
+  protected def deriveSchemaOfCase[A, C: SchemaCtx](cases: Enum.Cases[A]): MIO[Expr[Schema[C]]] = {
+    implicit val SchemaC: Type[Schema[C]] = TsTypes.TapirSchemaOf[C]
+    if (!isRemainderOf[A, C](cases)) deriveSchemaRecursively[C]
+    else
+      sctx.cache.get0Ary[Schema[C]](sctx.cacheKey).flatMap {
+        case Some(cached) => MIO.pure(cached)
+        case None         =>
+          applySchemaRules[C](
+            Rules(
+              SchemaUseSelfRefWhenRecursiveRule,
+              SchemaUseImplicitWhenAvailableRule,
+              SchemaHandleAsSingletonRule,
+              SchemaHandleAsCaseClassRule
+            )
+          )
+      }
+  }
+
+  private def applySchemaRules[A: SchemaCtx](rules: Rules[SchemaDerivationRule]): MIO[Expr[Schema[A]]] =
+    Log.namedScope(s"deriveSchemaRecursively[${Type[A].prettyPrint}]") {
+      rules(_[A]).flatMap {
         case Right(result) =>
           Log.info(s"Derived Schema for ${Type[A].prettyPrint}: ${result.prettyPrint}") >>
             MIO.pure(result)
@@ -760,7 +784,7 @@ trait SchemaMacrosImpl
       children.foldLeft(MIO.pure(List.empty[Expr[Schema[Any]]])) { case (acc, (_, child)) =>
         acc.flatMap { results =>
           import child.Underlying as ChildType
-          deriveSchemaRecursively[ChildType](using sctx.nest[ChildType]).map { childSchemaExpr =>
+          deriveSchemaOfCase[A, ChildType](leafCasesOf(e))(using sctx.nest[ChildType]).map { childSchemaExpr =>
             results :+ childSchemaExpr.asInstanceOf[Expr[Schema[Any]]]
           }
         }

@@ -513,28 +513,37 @@ trait EncoderMacrosImpl
     }
 
   private def deriveEncoderViaRules[A: EncoderCtx]: MIO[Expr[Json]] =
+    applyEncoderDerivationRules[A](
+      Rules(
+        // Note: EncoderUseCachedDefWhenAvailableRule is NOT included here because
+        // caching is handled by deriveEncoderRecursively (which wraps in setHelper).
+        // Including it would match the forward-declared helper and create a self-referential loop.
+        EncoderHandleAsLiteralTypeRule,
+        EncoderUseImplicitWhenAvailableRule,
+        EncoderDerivationPolicyRule,
+        EncoderHandleAsBuiltInTypeRule,
+        EncoderHandleAsValueTypeRule,
+        EncoderHandleAsOptionRule,
+        // EncoderHandleAsCollectionRule now handles maps too (single IsCollection parse + IsMapOf dispatch),
+        // so the standalone EncoderHandleAsMapRule is no longer in the chain (its object is kept for
+        // deriveMapEntries / deriveKeyEncoder).
+        EncoderHandleAsCollectionRule,
+        EncoderHandleAsNamedTupleRule,
+        EncoderHandleAsTupleRule,
+        EncoderHandleAsSingletonRule,
+        EncoderHandleAsCaseClassRule,
+        EncoderHandleAsEnumRule
+      )
+    )
+
+  /** As a class which is not sealed, for `Enum.Case.Subtype.isRemainder`. */
+  protected def deriveEncoderOfClass[A: EncoderCtx]: MIO[Expr[Json]] =
+    applyEncoderDerivationRules[A](Rules(EncoderHandleAsSingletonRule, EncoderHandleAsCaseClassRule))
+
+  private def applyEncoderDerivationRules[A: EncoderCtx](rules: Rules[EncoderDerivationRule]): MIO[Expr[Json]] =
     Log
       .namedScope(s"Deriving encoder for type ${Type[A].prettyPrint}") {
-        Rules(
-          // Note: EncoderUseCachedDefWhenAvailableRule is NOT included here because
-          // caching is handled by deriveEncoderRecursively (which wraps in setHelper).
-          // Including it would match the forward-declared helper and create a self-referential loop.
-          EncoderHandleAsLiteralTypeRule,
-          EncoderUseImplicitWhenAvailableRule,
-          EncoderDerivationPolicyRule,
-          EncoderHandleAsBuiltInTypeRule,
-          EncoderHandleAsValueTypeRule,
-          EncoderHandleAsOptionRule,
-          // EncoderHandleAsCollectionRule now handles maps too (single IsCollection parse + IsMapOf dispatch),
-          // so the standalone EncoderHandleAsMapRule is no longer in the chain (its object is kept for
-          // deriveMapEntries / deriveKeyEncoder).
-          EncoderHandleAsCollectionRule,
-          EncoderHandleAsNamedTupleRule,
-          EncoderHandleAsTupleRule,
-          EncoderHandleAsSingletonRule,
-          EncoderHandleAsCaseClassRule,
-          EncoderHandleAsEnumRule
-        )(_[A]).flatMap {
+        rules(_[A]).flatMap {
           case Right(result) =>
             Log.info(s"Derived encoder for ${Type[A].prettyPrint}: ${result.prettyPrint}") >>
               MIO.pure(result)

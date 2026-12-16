@@ -304,22 +304,33 @@ trait EncoderMacrosImpl
       }
 
   private def deriveEncoderViaRules[A: EncoderCtx]: MIO[Expr[scala.xml.Elem]] =
+    applyEncoderDerivationRules[A](
+      Rules(
+        EncoderUseImplicitWhenAvailableRule,
+        EncoderDerivationPolicyRule,
+        EncoderHandleAsBuiltInRule,
+        EncoderHandleAsValueTypeRule,
+        EncoderHandleAsOptionRule,
+        // EncoderHandleAsCollectionRule now handles maps too (single IsCollection parse + IsMapOf dispatch),
+        // so the standalone EncoderHandleAsMapRule is no longer in the chain (its object is kept for
+        // deriveMapEntries).
+        EncoderHandleAsCollectionRule,
+        EncoderHandleAsSingletonRule,
+        EncoderHandleAsCaseClassRule,
+        EncoderHandleAsEnumRule
+      )
+    )
+
+  /** As a class which is not sealed, for `Enum.Case.Subtype.isRemainder`. */
+  protected def deriveEncoderOfClass[A: EncoderCtx]: MIO[Expr[scala.xml.Elem]] =
+    applyEncoderDerivationRules[A](Rules(EncoderHandleAsSingletonRule, EncoderHandleAsCaseClassRule))
+
+  private def applyEncoderDerivationRules[A: EncoderCtx](
+      rules: Rules[EncoderDerivationRule]
+  ): MIO[Expr[scala.xml.Elem]] =
     Log
       .namedScope(s"Deriving XML encoder via rules for type ${Type[A].prettyPrint}") {
-        Rules(
-          EncoderUseImplicitWhenAvailableRule,
-          EncoderDerivationPolicyRule,
-          EncoderHandleAsBuiltInRule,
-          EncoderHandleAsValueTypeRule,
-          EncoderHandleAsOptionRule,
-          // EncoderHandleAsCollectionRule now handles maps too (single IsCollection parse + IsMapOf dispatch),
-          // so the standalone EncoderHandleAsMapRule is no longer in the chain (its object is kept for
-          // deriveMapEntries).
-          EncoderHandleAsCollectionRule,
-          EncoderHandleAsSingletonRule,
-          EncoderHandleAsCaseClassRule,
-          EncoderHandleAsEnumRule
-        )(_[A]).flatMap {
+        rules(_[A]).flatMap {
           case Right(result) =>
             Log.info(s"Derived XML encoder for ${Type[A].prettyPrint}: ${result.prettyPrint}") >>
               MIO.pure(result)

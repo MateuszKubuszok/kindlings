@@ -1105,26 +1105,37 @@ trait DecoderMacrosImpl
   // The actual derivation logic
 
   def deriveDecoderRecursively[A: DecoderCtx]: MIO[Expr[Either[DecodingFailure, A]]] =
+    applyDecoderDerivationRules[A](
+      Rules(
+        DecoderUseCachedDefWhenAvailableRule,
+        DecoderHandleAsLiteralTypeRule,
+        DecoderUseImplicitWhenAvailableRule,
+        DecoderDerivationPolicyRule,
+        DecoderHandleAsBuiltInTypeRule,
+        DecoderHandleAsValueTypeRule,
+        DecoderHandleAsOptionRule,
+        // DecoderHandleAsCollectionRule now handles maps too (single IsCollection parse + IsMapOf dispatch),
+        // so the standalone DecoderHandleAsMapRule is no longer in the chain (its object is kept for
+        // decodeMapEntries / deriveKeyDecoder).
+        DecoderHandleAsCollectionRule,
+        DecoderHandleAsNamedTupleRule,
+        DecoderHandleAsTupleRule,
+        DecoderHandleAsSingletonRule,
+        DecoderHandleAsCaseClassRule,
+        DecoderHandleAsEnumRule
+      )
+    )
+
+  /** As a class which is not sealed, for `Enum.Case.Subtype.isRemainder`. */
+  protected def deriveDecoderOfClass[A: DecoderCtx]: MIO[Expr[Either[DecodingFailure, A]]] =
+    applyDecoderDerivationRules[A](Rules(DecoderHandleAsSingletonRule, DecoderHandleAsCaseClassRule))
+
+  private def applyDecoderDerivationRules[A: DecoderCtx](
+      rules: Rules[DecoderDerivationRule]
+  ): MIO[Expr[Either[DecodingFailure, A]]] =
     Log
       .namedScope(s"Deriving decoder for type ${Type[A].prettyPrint}") {
-        Rules(
-          DecoderUseCachedDefWhenAvailableRule,
-          DecoderHandleAsLiteralTypeRule,
-          DecoderUseImplicitWhenAvailableRule,
-          DecoderDerivationPolicyRule,
-          DecoderHandleAsBuiltInTypeRule,
-          DecoderHandleAsValueTypeRule,
-          DecoderHandleAsOptionRule,
-          // DecoderHandleAsCollectionRule now handles maps too (single IsCollection parse + IsMapOf dispatch),
-          // so the standalone DecoderHandleAsMapRule is no longer in the chain (its object is kept for
-          // decodeMapEntries / deriveKeyDecoder).
-          DecoderHandleAsCollectionRule,
-          DecoderHandleAsNamedTupleRule,
-          DecoderHandleAsTupleRule,
-          DecoderHandleAsSingletonRule,
-          DecoderHandleAsCaseClassRule,
-          DecoderHandleAsEnumRule
-        )(_[A]).flatMap {
+        rules(_[A]).flatMap {
           case Right(result) =>
             Log.info(s"Derived decoder for ${Type[A].prettyPrint}: ${result.prettyPrint}") >>
               MIO.pure(result)
@@ -1297,9 +1308,11 @@ trait DecoderMacrosImpl
   protected def decoderSumEntries[A: Type](enumm: Enum[A]): List[(String, ??)] =
     flattenedChildren[A](enumm)(child => userDecoderOf(child).isDefined)
 
+  protected def decoderSumCases[A: Type](enumm: Enum[A]): Enum.Cases[A] =
+    flattenedCases[A](enumm)(child => userDecoderOf(child).isDefined)
+
   private def intermediateDecodersOf[A: Type](enumm: Enum[A]): List[Expr[Decoder[Any]]] =
-    flattenedCases[A](enumm)(child => userDecoderOf(child).isDefined).toList
-      .flatMap(_.subtypes.toList)
+    decoderSumCases[A](enumm).subtypes
       .filter(_.canBeExpanded)
       .flatMap(subtype => userDecoderOf(subtype.tpe.Underlying.as_??))
 

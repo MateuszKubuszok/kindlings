@@ -30,7 +30,7 @@ trait SchemaFlattenedEnumImpl extends SchemaSubtypeFlattening {
     def schemaOf(tpe: ??): MIO[Expr[Schema[Any]]] = {
       import tpe.Underlying as T
       implicit val SchemaT: Type[Schema[T]] = TsTypes.TapirSchemaOf[T]
-      deriveSchemaRecursively[T](using sctx.nest[T]).map { schema =>
+      deriveSchemaOfCase[A, T](enumCasesOf(e).expandAll)(using sctx.nest[T]).map { schema =>
         Expr.quote(Expr.splice(schema).asInstanceOf[Schema[Any]])
       }
     }

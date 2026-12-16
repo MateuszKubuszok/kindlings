@@ -123,7 +123,7 @@ trait DecoderHandleAsEnumRuleImpl {
           children
             .traverse { subtype =>
               import subtype.tpe.Underlying as ChildType
-              deriveChildDecoderLambda[A, ChildType]
+              deriveChildDecoderLambda[A, ChildType](subtype.isRemainder)
             }
             .map { childLambdas =>
               val childDecoderExprs: List[Expr[scala.xml.Elem => Either[XmlDecodingError, Any]]] = childLambdas.toList
@@ -302,8 +302,9 @@ trait DecoderHandleAsEnumRuleImpl {
     }
 
     @scala.annotation.nowarn("msg=is never used")
-    private def deriveChildDecoderLambda[A: DecoderCtx, ChildType: Type]
-        : MIO[Expr[scala.xml.Elem => Either[XmlDecodingError, Any]]] = {
+    private def deriveChildDecoderLambda[A: DecoderCtx, ChildType: Type](
+        isRemainder: Boolean
+    ): MIO[Expr[scala.xml.Elem => Either[XmlDecodingError, Any]]] = {
       implicit val XmlDecodingErrorT: Type[XmlDecodingError] = DTypes.XmlDecodingError
       implicit val ElemT: Type[scala.xml.Elem] = DTypes.Elem
       implicit val AnyT: Type[Any] = DTypes.Any
@@ -312,7 +313,14 @@ trait DecoderHandleAsEnumRuleImpl {
       // Derive via full rules chain (singletons use setHelper too), then use cached helper
       implicit val EitherChildT: Type[Either[XmlDecodingError, ChildType]] = DTypes.DecoderResult[ChildType]
       implicit val ConfigT: Type[XmlConfig] = DTypes.XmlConfig
-      deriveDecoderRecursively[ChildType](using dctx.nest[ChildType](dctx.elem)).flatMap { _ =>
+      val childCtx = dctx.nest[ChildType](dctx.elem)
+      val derivedMIO: MIO[Unit] =
+        if (isRemainder)
+          childCtx.setHelper[ChildType] { (elem, config) =>
+            deriveDecoderOfClass[ChildType](using childCtx.nestInCache(elem, config))
+          }
+        else deriveDecoderRecursively[ChildType](using childCtx).map(_ => ())
+      derivedMIO.flatMap { _ =>
         dctx.getHelper[ChildType].flatMap {
           case Some(helper) =>
             val configExpr = dctx.config

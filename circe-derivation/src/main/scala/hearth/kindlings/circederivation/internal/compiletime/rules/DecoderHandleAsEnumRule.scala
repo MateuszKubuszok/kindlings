@@ -134,7 +134,12 @@ trait DecoderHandleAsEnumRuleImpl {
               .parTraverse { case (childName, child) =>
                 import child.Underlying as ChildType
                 Log.namedScope(s"Deriving decoder for enum case $childName: ${Type[ChildType].prettyPrint}") {
-                  deriveChildDecoder[A, ChildType](childName, entriesAreCaseObjects, subtypeName)
+                  deriveChildDecoder[A, ChildType](
+                    childName,
+                    entriesAreCaseObjects,
+                    isRemainderOf[A, ChildType](decoderSumCases[A](enumm)),
+                    subtypeName
+                  )
                 }
               }
               .flatMap { childDispatchers =>
@@ -339,6 +344,7 @@ trait DecoderHandleAsEnumRuleImpl {
     private def deriveChildDecoder[A: DecoderCtx, ChildType: Type](
         childName: String,
         allCaseObjects: Boolean,
+        isRemainder: Boolean,
         subtypeName: String => Expr[String]
     ): MIO[(Expr[String], Expr[HCursor], Expr[Any]) => Expr[Any]] = {
       implicit val HCursorT: Type[HCursor] = DTypes.HCursor
@@ -414,7 +420,9 @@ trait DecoderHandleAsEnumRuleImpl {
                 }
             case None =>
               // No singleton - derive via full rules chain (this sets up a helper in cache)
-              deriveDecoderRecursively[ChildType](using dctx.nest[ChildType](dctx.cursor))
+              val childCtx = dctx.nest[ChildType](dctx.cursor)
+              (if (isRemainder) deriveDecoderOfClass[ChildType](using childCtx)
+               else deriveDecoderRecursively[ChildType](using childCtx))
                 .flatMap { _ =>
                   dctx.getHelper[ChildType].map[Option[(Expr[String], Expr[HCursor], Expr[Any]) => Expr[Any]]] {
                     case Some(helper) =>
