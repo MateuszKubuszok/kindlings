@@ -4,7 +4,6 @@ package rules
 import hearth.MacroCommons
 import hearth.fp.effect.*
 import hearth.std.*
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 
 trait OrderEnumRuleImpl {
   this: OrderMacrosImpl & MacroCommons & StdExtensions =>
@@ -51,31 +50,30 @@ trait OrderEnumRuleImpl {
         ordinalOfY = ordinalFn(y)
         result <- {
           val ordinalOf = enumOrdinals[A](enumm)
-          enumm
-            .matchOn[MIO, Int](x) { matchedX =>
-              import matchedX.{value as caseX, Underlying as EnumCase}
-              val currentOrdinal = ordinalOf(Type[EnumCase].as_??)
-              SingletonValue.unapply(Type[EnumCase]) match {
-                case Some(sv) =>
-                  // Singleton (parameterless enum case / case object): use reference equality
-                  // to avoid unchecked type test warning on erased singleton types in Scala 3.
-                  // Two equal singletons always compare as 0.
-                  val singletonExpr = sv.singletonExpr
-                  MIO.pure(Expr.quote {
-                    if (Expr.splice(y).asInstanceOf[AnyRef] eq Expr.splice(singletonExpr).asInstanceOf[AnyRef]) 0
+          matchOnSubtypes[A, Int](enumm, x, directCasesOf(enumm)) { (_, matchedX) =>
+            import matchedX.{value as caseX, Underlying as EnumCase}
+            val currentOrdinal = ordinalOf(Type[EnumCase].as_??)
+            SingletonValue.unapply(Type[EnumCase]) match {
+              case Some(sv) =>
+                // Singleton (parameterless enum case / case object): use reference equality
+                // to avoid unchecked type test warning on erased singleton types in Scala 3.
+                // Two equal singletons always compare as 0.
+                val singletonExpr = sv.singletonExpr
+                MIO.pure(Expr.quote {
+                  if (Expr.splice(y).asInstanceOf[AnyRef] eq Expr.splice(singletonExpr).asInstanceOf[AnyRef]) 0
+                  else java.lang.Integer.compare(Expr.splice(Expr(currentOrdinal)), Expr.splice(ordinalOfY))
+                })
+              case None =>
+                val caseY = Expr.quote(Expr.splice(y).asInstanceOf[EnumCase])
+                val isInstance = Expr.quote(Expr.splice(y).isInstanceOf[EnumCase])
+                deriveOrderRecursively[EnumCase](using octx.nest(caseX, caseY)).map { innerCmp =>
+                  Expr.quote {
+                    if (Expr.splice(isInstance)) Expr.splice(innerCmp)
                     else java.lang.Integer.compare(Expr.splice(Expr(currentOrdinal)), Expr.splice(ordinalOfY))
-                  })
-                case None =>
-                  val caseY = Expr.quote(Expr.splice(y).asInstanceOf[EnumCase])
-                  val isInstance = Expr.quote(Expr.splice(y).isInstanceOf[EnumCase])
-                  deriveOrderRecursively[EnumCase](using octx.nest(caseX, caseY)).map { innerCmp =>
-                    Expr.quote {
-                      if (Expr.splice(isInstance)) Expr.splice(innerCmp)
-                      else java.lang.Integer.compare(Expr.splice(Expr(currentOrdinal)), Expr.splice(ordinalOfY))
-                    }
                   }
-              }
+                }
             }
+          }
             .flatMap {
               case Some(result) => MIO.pure(result)
               case None         => MIO.fail(OrderDerivationError.NoChildrenInSealedTrait(Type[A].prettyPrint))
@@ -89,7 +87,7 @@ trait OrderEnumRuleImpl {
       * cases.
       */
     private def enumOrdinals[A](enumm: Enum[A]): ?? => Int = {
-      val children = StableChildrenOrder.directChildren(OrderEnumRuleImpl.this)(enumm).map(_._2.Underlying.as_??)
+      val children = directSubtypesOf(enumm).map(_._2.Underlying.as_??)
       (tpe: ??) => {
         import tpe.Underlying as C
         val index = children.indexWhere { child =>
@@ -106,11 +104,10 @@ trait OrderEnumRuleImpl {
     ): MIO[Expr[Int]] = {
       implicit val IntType: Type[Int] = OrderTypes.Int
       val ordinalOf = enumOrdinals[A](enumm)
-      enumm
-        .matchOn[MIO, Int](a) { matched =>
-          import matched.Underlying as EnumCase
-          MIO.pure(Expr(ordinalOf(Type[EnumCase].as_??)))
-        }
+      matchOnSubtypes[A, Int](enumm, a, directCasesOf(enumm)) { (_, matched) =>
+        import matched.Underlying as EnumCase
+        MIO.pure(Expr(ordinalOf(Type[EnumCase].as_??)))
+      }
         .flatMap {
           case Some(result) => MIO.pure(result)
           case None         => MIO.fail(OrderDerivationError.NoChildrenInSealedTrait(Type[A].prettyPrint))

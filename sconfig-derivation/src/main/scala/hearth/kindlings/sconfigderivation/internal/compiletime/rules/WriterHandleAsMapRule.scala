@@ -8,7 +8,6 @@ import hearth.std.*
 
 import hearth.kindlings.sconfigderivation.ConfigKeyWriter
 import hearth.kindlings.sconfigderivation.internal.runtime.SConfigDerivationUtils
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 import org.ekrich.config.ConfigValue
 
 trait WriterHandleAsMapRuleImpl {
@@ -190,7 +189,7 @@ trait WriterHandleAsMapRuleImpl {
     )(implicit ctx: WriterCtx[?]): MIO[Option[Expr[K => String]]] = {
       implicit val FnK: Type[K => String] = Type.of[K => String]
 
-      val childrenList = StableChildrenOrder.directChildren(WriterHandleAsMapRuleImpl.this)(enumm)
+      val childrenList = directSubtypesOf(enumm)
       val singletons: List[(String, Expr[K])] = childrenList.flatMap { case (name, child) =>
         import child.Underlying as ChildType
         SingletonValue.unapply(Type[ChildType]).map(sv => (name, sv.singletonExpr.asInstanceOf[Expr[K]]))

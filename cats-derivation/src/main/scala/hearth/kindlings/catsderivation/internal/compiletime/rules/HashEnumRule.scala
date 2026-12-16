@@ -34,11 +34,10 @@ trait HashEnumRuleImpl {
         value: Expr[A]
     ): MIO[Expr[Int]] = {
       implicit val IntType: Type[Int] = HashTypes.Int
-      enumm
-        .matchOn[MIO, Int](value) { matchedValue =>
-          import matchedValue.{value as caseValue, Underlying as EnumCase}
-          deriveHashRecursively[EnumCase](using hctx.nest(caseValue))
-        }
+      matchOnSubtypes[A, Int](enumm, value, directCasesOf(enumm)) { (_, matchedValue) =>
+        import matchedValue.{value as caseValue, Underlying as EnumCase}
+        deriveHashRecursively[EnumCase](using hctx.nest(caseValue))
+      }
         .flatMap {
           case Some(result) => MIO.pure(result)
           case None         => MIO.pure(Expr.quote(Expr.splice(value).hashCode()))

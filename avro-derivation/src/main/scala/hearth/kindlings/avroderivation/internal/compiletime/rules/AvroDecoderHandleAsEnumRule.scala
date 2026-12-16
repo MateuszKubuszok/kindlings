@@ -32,7 +32,8 @@ trait AvroDecoderHandleAsEnumRuleImpl {
       implicit val StringT: Type[String] = DecTypes.String
       implicit val AnyT: Type[Any] = DecTypes.Any
 
-      val childrenList = enumm.directChildren.toList
+      // (in the order which the compiler reports: it only affects the names listed in an error)
+      val childrenList = Type.directChildrenList[A].getOrElse(Nil)
 
       NonEmptyList.fromList(childrenList) match {
         case None =>

@@ -341,11 +341,10 @@ trait DiffMacrosImpl
     ): MIO[Expr[DiffResult]] = {
       implicit val DRT: Type[DiffResult] = DiffTypes.DiffResultType
       implicit val ST: Type[String] = DiffTypes.StringType
-      enumm
-        .matchOn[MIO, DiffResult](value) { matchedValue =>
-          import matchedValue.{value as caseValue, Underlying as EnumCase}
-          deriveSnapshotRecursively[EnumCase](using sctx.nest(caseValue))
-        }
+      matchOnSubtypes[A, DiffResult](enumm, value, directCasesOf(enumm)) { (_, matchedValue) =>
+        import matchedValue.{value as caseValue, Underlying as EnumCase}
+        deriveSnapshotRecursively[EnumCase](using sctx.nest(caseValue))
+      }
         .flatMap {
           case Some(result) => MIO.pure(result)
           case None         =>

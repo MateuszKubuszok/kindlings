@@ -6,7 +6,6 @@ import hearth.fp.effect.*
 import hearth.fp.syntax.*
 import hearth.std.*
 
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 import hearth.kindlings.yamlderivation.YamlKeyEncoder
 import hearth.kindlings.yamlderivation.internal.runtime.YamlDerivationUtils
 import org.virtuslab.yaml.Node
@@ -95,7 +94,7 @@ trait EncoderHandleAsMapRuleImpl {
     private def deriveEnumKeyString[K: Type](enumm: Enum[K], key: Expr[K])(implicit
         ctx: EncoderCtx[?]
     ): MIO[Option[Expr[String]]] = {
-      val children = StableChildrenOrder.directChildren(EncoderHandleAsMapRuleImpl.this)(enumm)
+      val children = directSubtypesOf(enumm)
       val allCaseObjects = Type[K].isEnumeration || Type[K].isJavaEnum ||
         children.forall { case (_, child) => SingletonValue.unapply(child.Underlying).isDefined }
       if (children.isEmpty || !allCaseObjects) MIO.pure(None)
@@ -105,19 +104,7 @@ trait EncoderHandleAsMapRuleImpl {
           case None         => ctx.transformedConstructorNames(children.map(_._1))
         }
         namesMIO.flatMap { nameOf =>
-          enumm
-            .parMatchOn[MIO, String](key) { matched =>
-              import matched.Underlying as EnumCase
-              val caseName: String = children
-                .find { case (_, child) =>
-                  import child.Underlying as ChildType
-                  Type[EnumCase] <:< Type[ChildType]
-                }
-                .map(_._1)
-                .getOrElse(Type[EnumCase].shortName)
-              MIO.pure(nameOf(caseName))
-            }
-            .map(identity)
+          parMatchOnSubtypes[K, String](enumm, key, directCasesOf(enumm))((caseName, _) => MIO.pure(nameOf(caseName)))
         }
       }
     }

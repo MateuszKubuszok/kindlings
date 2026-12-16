@@ -28,27 +28,29 @@ trait EnumAlgebraSupport { this: InvariantKMacrosImpl & MacroCommons & StdExtens
     implicit val AlgW2: Type[Alg[CatsTaglessFactories.WCtor2]] =
       algCtorK1.apply[CatsTaglessFactories.WCtor2](using mkWCtor2)
     parsedOrFail(Enum.parse(using AlgW1).toEither, "Alg[WCtor1]").flatMap { enumm =>
-      enumm
-        .matchOn[MIO, Alg[CatsTaglessFactories.WCtor2]](afExpr.asInstanceOf[Expr[Alg[CatsTaglessFactories.WCtor1]]]) {
-          matched =>
-            import matched.{value as childValue, Underlying as Child}
-            val childType = UntypedType.dealias(Type[Child].asUntyped)
-            UntypedType.typeArguments(childType) match {
-              case _ :: Nil =>
-                val childCtor =
-                  Type.CtorK1.fromUntyped[CatsTaglessFactories.DummyHKT](UntypedType.typeConstructor(childType))
-                // The Expr keeps the subtype's static type (only the Scala-level wrapper is cast).
-                // The subtype's transformed value (e.g. `Leaf[G]`) conforms to `Alg[G]`.
-                childBody(childCtor, childValue.asInstanceOf[Expr[Any]])
-                  .map(_.asInstanceOf[Expr[Alg[CatsTaglessFactories.WCtor2]]])
-              case _ =>
-                failCannotConstruct[Expr[Alg[CatsTaglessFactories.WCtor2]]](
-                  typeClass,
-                  s"subtype ${Type[Child].prettyPrint} of a sealed algebra has to take the algebra's effect as its " +
-                    "only type parameter"
-                )
-            }
+      matchOnSubtypes[Alg[CatsTaglessFactories.WCtor1], Alg[CatsTaglessFactories.WCtor2]](
+        enumm,
+        afExpr.asInstanceOf[Expr[Alg[CatsTaglessFactories.WCtor1]]],
+        directCasesOf(enumm)
+      ) { (_, matched) =>
+        import matched.{value as childValue, Underlying as Child}
+        val childType = UntypedType.dealias(Type[Child].asUntyped)
+        UntypedType.typeArguments(childType) match {
+          case _ :: Nil =>
+            val childCtor =
+              Type.CtorK1.fromUntyped[CatsTaglessFactories.DummyHKT](UntypedType.typeConstructor(childType))
+            // The Expr keeps the subtype's static type (only the Scala-level wrapper is cast).
+            // The subtype's transformed value (e.g. `Leaf[G]`) conforms to `Alg[G]`.
+            childBody(childCtor, childValue.asInstanceOf[Expr[Any]])
+              .map(_.asInstanceOf[Expr[Alg[CatsTaglessFactories.WCtor2]]])
+          case _ =>
+            failCannotConstruct[Expr[Alg[CatsTaglessFactories.WCtor2]]](
+              typeClass,
+              s"subtype ${Type[Child].prettyPrint} of a sealed algebra has to take the algebra's effect as its " +
+                "only type parameter"
+            )
         }
+      }
         .flatMap {
           case Some(result) => MIO.pure(result)
           case None         => failCannotConstruct(typeClass, s"sealed algebra ${AlgW1.prettyPrint} has no subtypes")

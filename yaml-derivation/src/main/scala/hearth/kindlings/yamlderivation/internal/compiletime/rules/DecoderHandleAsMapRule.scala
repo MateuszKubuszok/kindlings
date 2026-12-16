@@ -6,7 +6,6 @@ import hearth.fp.effect.*
 import hearth.fp.syntax.*
 import hearth.std.*
 
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 import hearth.kindlings.yamlderivation.YamlKeyDecoder
 import hearth.kindlings.yamlderivation.internal.runtime.YamlDerivationUtils
 import org.virtuslab.yaml.{ConstructError, LoadSettings, Node, YamlDecoder}
@@ -136,7 +135,7 @@ trait DecoderHandleAsMapRuleImpl {
       implicit val NodeT: Type[Node] = DTypes.Node
       implicit val ListStringT: Type[List[String]] = DTypes.ListString
       implicit val EitherCEK: Type[Either[ConstructError, K]] = DTypes.DecoderResult[K]
-      val children = StableChildrenOrder.directChildren(DecoderHandleAsMapRuleImpl.this)(enumm)
+      val children = directSubtypesOf(enumm)
       val singletons = children.map { case (name, child) =>
         import child.Underlying as Child
         Expr.singletonOf[Child].map(value => name -> value.asInstanceOf[Expr[K]])

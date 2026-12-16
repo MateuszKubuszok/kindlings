@@ -8,7 +8,6 @@ import hearth.std.*
 import hearth.kindlings.sconfigderivation.CoproductHint
 import hearth.kindlings.sconfigderivation.internal.runtime.SConfigDerivationUtils
 import org.ekrich.config.ConfigValue
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 
 trait WriterHandleAsEnumRuleImpl {
   this: WriterMacrosImpl & MacroCommons & StdExtensions & AnnotationSupport =>
@@ -75,7 +74,7 @@ trait WriterHandleAsEnumRuleImpl {
           }
       }
 
-      val childrenList = StableChildrenOrder.directChildren(WriterHandleAsEnumRuleImpl.this)(enumm)
+      val childrenList = directSubtypesOf(enumm)
       val isEnumerationOrJavaEnum = Type[A].isEnumeration || Type[A].isJavaEnum
       val allCaseObjects = isEnumerationOrJavaEnum || childrenList.forall { case (_, child) =>
         SingletonValue.unapply(child.Underlying).isDefined
@@ -133,27 +132,19 @@ trait WriterHandleAsEnumRuleImpl {
       }
 
       namesMIO.flatMap { nameOf =>
-        enumm
-          .parMatchOn[MIO, ConfigValue](wctx.value) { matched =>
-            import matched.{value as enumCaseValue, Underlying as EnumCase}
-            Log.namedScope(s"Writing enum case ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
-              val caseValueMIO: MIO[Expr[ConfigValue]] =
-                if (isEnumerationOrJavaEnum)
-                  MIO.pure(Expr.quote(SConfigDerivationUtils.emptyConfigObject))
-                else deriveWriterRecursively[EnumCase](using wctx.nest(enumCaseValue))
-              caseValueMIO.map { caseValue =>
-                val caseName: String = childrenList
-                  .find { case (_, child) =>
-                    import child.Underlying as ChildType
-                    Type[EnumCase] <:< Type[ChildType]
-                  }
-                  .map(_._1)
-                  .getOrElse(Type[EnumCase].shortName)
-                if (isFirstSuccess) caseValue
-                else written(nameOf(caseName), caseValue)
-              }
+        parMatchOnSubtypes[A, ConfigValue](enumm, wctx.value, directCasesOf(enumm)) { (caseName, matched) =>
+          import matched.{value as enumCaseValue, Underlying as EnumCase}
+          Log.namedScope(s"Writing enum case ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
+            val caseValueMIO: MIO[Expr[ConfigValue]] =
+              if (isEnumerationOrJavaEnum)
+                MIO.pure(Expr.quote(SConfigDerivationUtils.emptyConfigObject))
+              else deriveWriterRecursively[EnumCase](using wctx.nest(enumCaseValue))
+            caseValueMIO.map { caseValue =>
+              if (isFirstSuccess) caseValue
+              else written(nameOf(caseName), caseValue)
             }
           }
+        }
           .flatMap {
             case Some(result) => MIO.pure(result)
             case None         =>

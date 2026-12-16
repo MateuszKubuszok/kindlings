@@ -8,7 +8,6 @@ import hearth.std.*
 
 import hearth.kindlings.sconfigderivation.{ConfigDecodingError, ConfigKeyReader}
 import hearth.kindlings.sconfigderivation.internal.runtime.SConfigDerivationUtils
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 import org.ekrich.config.ConfigValue
 
 trait ReaderHandleAsMapRuleImpl {
@@ -359,7 +358,7 @@ trait ReaderHandleAsMapRuleImpl {
         Type.of[String => Either[ConfigDecodingError, K]]
       implicit val MapStringK: Type[Map[String, K]] = Type.of[Map[String, K]]
 
-      val childrenList = StableChildrenOrder.directChildren(ReaderHandleAsMapRuleImpl.this)(enumm)
+      val childrenList = directSubtypesOf(enumm)
       val singletons: List[(String, Expr[K])] = childrenList.flatMap { case (name, child) =>
         import child.Underlying as ChildType
         SingletonValue.unapply(Type[ChildType]).map(sv => (name, sv.singletonExpr.asInstanceOf[Expr[K]]))

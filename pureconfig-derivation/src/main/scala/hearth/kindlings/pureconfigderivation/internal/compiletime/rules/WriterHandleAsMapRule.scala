@@ -9,7 +9,6 @@ import hearth.std.*
 import com.typesafe.config.ConfigValue
 import hearth.kindlings.pureconfigderivation.KindlingsConfigKeyWriter
 import hearth.kindlings.pureconfigderivation.internal.runtime.PureConfigDerivationUtils
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 
 trait WriterHandleAsMapRuleImpl {
   this: WriterMacrosImpl & MacroCommons & StdExtensions & AnnotationSupport =>
@@ -186,7 +185,7 @@ trait WriterHandleAsMapRuleImpl {
     private def deriveEnumKeyWriter[K: Type](
         enumm: Enum[K]
     )(implicit ctx: WriterCtx[?]): MIO[Option[Expr[K => String]]] = {
-      val childrenList = StableChildrenOrder.directChildren(WriterHandleAsMapRuleImpl.this)(enumm)
+      val childrenList = directSubtypesOf(enumm)
       val singletons: List[(String, Expr[K])] = childrenList.flatMap { case (name, child) =>
         import child.Underlying as ChildType
         SingletonValue.unapply(Type[ChildType]).map(sv => (name, sv.singletonExpr.asInstanceOf[Expr[K]]))

@@ -11,7 +11,6 @@ import hearth.kindlings.avroderivation.AvroConfig
 import hearth.kindlings.avroderivation.annotations.{avroEnumDefault, avroNamespace, avroSortPriority, avroUnionPosition}
 import hearth.kindlings.avroderivation.internal.runtime.AvroDerivationUtils
 import org.apache.avro.Schema
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 
 trait AvroSchemaForHandleAsEnumRuleImpl {
   this: SchemaForMacrosImpl & MacroCommons & StdExtensions & AnnotationSupport =>
@@ -62,7 +61,7 @@ trait AvroSchemaForHandleAsEnumRuleImpl {
       implicit val StringT: Type[String] = SfTypes.String
       implicit val AvroConfigT: Type[AvroConfig] = SfTypes.AvroConfig
 
-      val childrenList = enumm.directChildren.toList
+      val childrenList = directSubtypesOf(enumm)
       val typeNameExpr = computeAvroNameExpr[A]
       val enumDefault: Option[String] = getTypeAnnotationStringArg[avroEnumDefault, A]
 
@@ -88,10 +87,8 @@ trait AvroSchemaForHandleAsEnumRuleImpl {
             // Sort by @avroSortPriority
             // Sealed traits' case objects: on Scala 3 in declaration order (as avro4s 5, Mirror order); on Scala 2 in
             // Hearth's `ChildrenOrder.ByName` (avro4s 4 sorts by full name - the same order for case objects declared
-            // in one scope), which keeps the order the same in every build (see `StableChildrenOrder`).
-            val childrenInOrder =
-              StableChildrenOrder.inStableOrder(AvroSchemaForHandleAsEnumRuleImpl.this)(children.toList)
-            val symbolsWithPriority = childrenInOrder.map { case (name, child) =>
+            // in one scope), which keeps the order the same in every build.
+            val symbolsWithPriority = childrenList.map { case (name, child) =>
               import child.Underlying as ChildType
               (enumSymbolExpr[ChildType](name, sfctx.config, sfctx.evaluatedConfig), sortPriorityOf[ChildType])
             }
@@ -106,10 +103,10 @@ trait AvroSchemaForHandleAsEnumRuleImpl {
             val declaredValues: Option[List[Expr[Any]]] =
               if (!Type[A].isEnumeration) None
               else {
-                val values = childrenInOrder.flatMap { case (_, child) =>
+                val values = childrenList.flatMap { case (_, child) =>
                   SingletonValue.unapply(child.Underlying).map(_.singletonExpr.asInstanceOf[Expr[Any]])
                 }
-                if (values.size == childrenInOrder.size) Some(values) else None
+                if (values.size == childrenList.size) Some(values) else None
               }
             val symbolsListExpr: Expr[List[String]] = declaredValues match {
               case Some(values) =>
@@ -130,7 +127,7 @@ trait AvroSchemaForHandleAsEnumRuleImpl {
             val javaEnumConstant: Option[Expr[A]] =
               if (!Type[A].isJavaEnum) None
               else
-                childrenInOrder.headOption.flatMap { case (_, child) =>
+                childrenList.headOption.flatMap { case (_, child) =>
                   SingletonValue.unapply(child.Underlying).map(_.singletonExpr.asInstanceOf[Expr[A]])
                 }
             val createEnumExpr: Expr[Schema] = (javaEnumConstant, enumDefault) match {

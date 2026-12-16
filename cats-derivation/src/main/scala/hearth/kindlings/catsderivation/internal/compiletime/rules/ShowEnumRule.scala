@@ -44,13 +44,12 @@ trait ShowEnumRuleImpl {
         value: Expr[A]
     ): MIO[Expr[String]] = {
       implicit val StringType: Type[String] = ShowTypes.String
-      enumm
-        .matchOn[MIO, String](value) { matched =>
-          import matched.{value as caseValue, Underlying as EnumCase}
-          Log.namedScope(s"Deriving Show for enum case ${EnumCase.prettyPrint}") {
-            deriveShowRecursively[EnumCase](using sctx.nest(caseValue))
-          }
+      matchOnSubtypes[A, String](enumm, value, directCasesOf(enumm)) { (_, matched) =>
+        import matched.{value as caseValue, Underlying as EnumCase}
+        Log.namedScope(s"Deriving Show for enum case ${EnumCase.prettyPrint}") {
+          deriveShowRecursively[EnumCase](using sctx.nest(caseValue))
         }
+      }
         .flatMap {
           case Some(result) => MIO.pure(result)
           case None         =>

@@ -35,19 +35,18 @@ trait FastShowPrettyHandleAsEnumRuleImpl { this: FastShowPrettyMacrosImpl & Macr
 
       implicit val StringBuilder: Type[StringBuilder] = Types.StringBuilder
 
-      enumm
-        .parMatchOn[MIO, StringBuilder](ctx.value) { matched =>
-          import matched.{value as enumCaseValue, Underlying as EnumCase}
-          Log.namedScope(s"Deriving the value ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
-            // Use incrementLevel so nested case classes in enum cases are indented properly
-            deriveResultRecursively[EnumCase](using ctx.incrementLevel.nest(enumCaseValue)).map { enumCaseResult =>
-              Expr.quote {
-                val _ = Expr.splice(ctx.sb).append("(")
-                Expr.splice(enumCaseResult).append("): ").append(Expr.splice(name))
-              }
+      parMatchOnSubtypes[A, StringBuilder](enumm, ctx.value, directCasesOf(enumm)) { (_, matched) =>
+        import matched.{value as enumCaseValue, Underlying as EnumCase}
+        Log.namedScope(s"Deriving the value ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
+          // Use incrementLevel so nested case classes in enum cases are indented properly
+          deriveResultRecursively[EnumCase](using ctx.incrementLevel.nest(enumCaseValue)).map { enumCaseResult =>
+            Expr.quote {
+              val _ = Expr.splice(ctx.sb).append("(")
+              Expr.splice(enumCaseResult).append("): ").append(Expr.splice(name))
             }
           }
         }
+      }
         .flatMap {
           case Some(result) =>
             MIO.pure(result)

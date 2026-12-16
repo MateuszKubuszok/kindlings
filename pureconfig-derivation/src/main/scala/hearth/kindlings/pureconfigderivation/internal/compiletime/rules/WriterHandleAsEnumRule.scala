@@ -8,7 +8,6 @@ import hearth.std.*
 import com.typesafe.config.ConfigValue
 import hearth.kindlings.pureconfigderivation.KindlingsCoproductHint
 import hearth.kindlings.pureconfigderivation.internal.runtime.PureConfigDerivationUtils
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 
 trait WriterHandleAsEnumRuleImpl {
   this: WriterMacrosImpl & MacroCommons & StdExtensions & AnnotationSupport =>
@@ -80,66 +79,58 @@ trait WriterHandleAsEnumRuleImpl {
           }
       }
 
-      val childrenList = StableChildrenOrder.directChildren(WriterHandleAsEnumRuleImpl.this)(enumm)
+      val childrenList = directSubtypesOf(enumm)
       val isEnumerationOrJavaEnum = Type[A].isEnumeration || Type[A].isJavaEnum
       val allCaseObjects = isEnumerationOrJavaEnum || childrenList.forall { case (_, child) =>
         SingletonValue.unapply(child.Underlying).isDefined
       }
 
-      enumm
-        .parMatchOn[MIO, ConfigValue](wctx.value) { matched =>
-          import matched.{value as enumCaseValue, Underlying as EnumCase}
-          Log.namedScope(s"Writing enum case ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
-            val caseValueMIO: MIO[Expr[ConfigValue]] =
-              if (isEnumerationOrJavaEnum)
-                MIO.pure(Expr.quote(PureConfigDerivationUtils.emptyConfigObject))
-              else deriveWriterRecursively[EnumCase](using wctx.nest(enumCaseValue))
-            caseValueMIO.map { caseValue =>
-              val caseName: String = childrenList
-                .find { case (_, child) =>
-                  import child.Underlying as ChildType
-                  Type[EnumCase] <:< Type[ChildType]
+      parMatchOnSubtypes[A, ConfigValue](enumm, wctx.value, directCasesOf(enumm)) { (caseName, matched) =>
+        import matched.{value as enumCaseValue, Underlying as EnumCase}
+        Log.namedScope(s"Writing enum case ${enumCaseValue.prettyPrint}: ${EnumCase.prettyPrint}") {
+          val caseValueMIO: MIO[Expr[ConfigValue]] =
+            if (isEnumerationOrJavaEnum)
+              MIO.pure(Expr.quote(PureConfigDerivationUtils.emptyConfigObject))
+            else deriveWriterRecursively[EnumCase](using wctx.nest(enumCaseValue))
+          caseValueMIO.map { caseValue =>
+            // Pre-compute the transformed constructor name when possible.
+            val nameExpr: Expr[String] = preComputedConstructorTransform match {
+              case Some(transform) => Expr(transform(caseName))
+              case None => Expr.quote(Expr.splice(transformConstructorNamesExpr)(Expr.splice(Expr(caseName))))
+            }
+            if (isFirstSuccess) caseValue
+            else if (allCaseObjects) {
+              Expr.quote {
+                val name = Expr.splice(nameExpr)
+                Expr.splice(discrFieldExpr) match {
+                  case Some(discriminatorField) =>
+                    PureConfigDerivationUtils.addDiscriminatorField(
+                      discriminatorField,
+                      name,
+                      Expr.splice(caseValue)
+                    )
+                  case None =>
+                    PureConfigDerivationUtils.writeEnumAsString(name)
                 }
-                .map(_._1)
-                .getOrElse(Type[EnumCase].shortName)
-              // Pre-compute the transformed constructor name when possible.
-              val nameExpr: Expr[String] = preComputedConstructorTransform match {
-                case Some(transform) => Expr(transform(caseName))
-                case None => Expr.quote(Expr.splice(transformConstructorNamesExpr)(Expr.splice(Expr(caseName))))
               }
-              if (isFirstSuccess) caseValue
-              else if (allCaseObjects) {
-                Expr.quote {
-                  val name = Expr.splice(nameExpr)
-                  Expr.splice(discrFieldExpr) match {
-                    case Some(discriminatorField) =>
-                      PureConfigDerivationUtils.addDiscriminatorField(
-                        discriminatorField,
-                        name,
-                        Expr.splice(caseValue)
-                      )
-                    case None =>
-                      PureConfigDerivationUtils.writeEnumAsString(name)
-                  }
-                }
-              } else {
-                Expr.quote {
-                  val name = Expr.splice(nameExpr)
-                  Expr.splice(discrFieldExpr) match {
-                    case Some(discriminatorField) =>
-                      PureConfigDerivationUtils.addDiscriminatorField(
-                        discriminatorField,
-                        name,
-                        Expr.splice(caseValue)
-                      )
-                    case None =>
-                      PureConfigDerivationUtils.wrapWithTypeName(name, Expr.splice(caseValue))
-                  }
+            } else {
+              Expr.quote {
+                val name = Expr.splice(nameExpr)
+                Expr.splice(discrFieldExpr) match {
+                  case Some(discriminatorField) =>
+                    PureConfigDerivationUtils.addDiscriminatorField(
+                      discriminatorField,
+                      name,
+                      Expr.splice(caseValue)
+                    )
+                  case None =>
+                    PureConfigDerivationUtils.wrapWithTypeName(name, Expr.splice(caseValue))
                 }
               }
             }
           }
         }
+      }
         .flatMap {
           case Some(result) => MIO.pure(result)
           case None         =>

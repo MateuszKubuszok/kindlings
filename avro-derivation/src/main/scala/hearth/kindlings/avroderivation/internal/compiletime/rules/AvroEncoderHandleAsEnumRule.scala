@@ -30,33 +30,21 @@ trait AvroEncoderHandleAsEnumRuleImpl {
       implicit val AnyT: Type[Any] = EncTypes.Any
       implicit val SchemaT: Type[Schema] = EncTypes.Schema
 
-      val childrenList = enumm.directChildren.toList
-
       val allCaseObjects = Type[A].isEnumeration || Type[A].isJavaEnum ||
-        childrenList.forall { case (_, child) =>
+        directSubtypesOf(enumm).forall { case (_, child) =>
           SingletonValue.unapply(child.Underlying).isDefined
         }
 
       if (allCaseObjects) {
         // Pure enum → encode as GenericData.EnumSymbol
         cachedEncodeSchema[A].flatMap { schemaExpr =>
-          enumm
-            .parMatchOn[MIO, Any](ectx.value) { matched =>
-              import matched.Underlying as EnumCase
-              val nameExpr: Expr[String] = childrenList.find { case (_, child) =>
-                import child.Underlying as ChildType
-                Type[EnumCase] <:< Type[ChildType]
-              } match {
-                case Some((childName, child)) =>
-                  import child.Underlying as ChildType
-                  enumSymbolExpr[ChildType](childName, ectx.config, ectx.evaluatedConfig)
-                case None =>
-                  enumSymbolExpr[EnumCase](Type[EnumCase].shortName, ectx.config, ectx.evaluatedConfig)
-              }
-              MIO.pure(
-                Expr.quote(AvroDerivationUtils.encodeEnumSymbol(Expr.splice(schemaExpr), Expr.splice(nameExpr)): Any)
-              )
-            }
+          parMatchOnSubtypes[A, Any](enumm, ectx.value, directCasesOf(enumm)) { (caseName, matched) =>
+            import matched.Underlying as EnumCase
+            val nameExpr = enumSymbolExpr[EnumCase](caseName, ectx.config, ectx.evaluatedConfig)
+            MIO.pure(
+              Expr.quote(AvroDerivationUtils.encodeEnumSymbol(Expr.splice(schemaExpr), Expr.splice(nameExpr)): Any)
+            )
+          }
             .flatMap {
               case Some(result) => MIO.pure(result)
               case None         =>
@@ -66,13 +54,12 @@ trait AvroEncoderHandleAsEnumRuleImpl {
         }
       } else {
         // Mixed sealed trait → encode as the appropriate record subtype
-        enumm
-          .parMatchOn[MIO, Any](ectx.value) { matched =>
-            import matched.{value as enumCaseValue, Underlying as EnumCase}
-            Log.namedScope(s"Encoding enum case ${Type[EnumCase].prettyPrint}") {
-              deriveEncoderRecursively[EnumCase](using ectx.nest(enumCaseValue))
-            }
+        parMatchOnSubtypes[A, Any](enumm, ectx.value, directCasesOf(enumm)) { (_, matched) =>
+          import matched.{value as enumCaseValue, Underlying as EnumCase}
+          Log.namedScope(s"Encoding enum case ${Type[EnumCase].prettyPrint}") {
+            deriveEncoderRecursively[EnumCase](using ectx.nest(enumCaseValue))
           }
+        }
           .flatMap {
             case Some(result) => MIO.pure(result)
             case None         =>

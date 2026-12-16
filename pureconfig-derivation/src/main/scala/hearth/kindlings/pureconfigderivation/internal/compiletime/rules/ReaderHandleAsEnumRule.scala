@@ -12,7 +12,6 @@ import hearth.kindlings.pureconfigderivation.annotations.configKey
 import hearth.kindlings.pureconfigderivation.internal.runtime.{EnumerationFailures, PureConfigDerivationUtils}
 import pureconfig.{ConfigCursor, ConfigReader}
 import pureconfig.error.ConfigReaderFailures
-import hearth.kindlings.derivation.compiletime.StableChildrenOrder
 
 trait ReaderHandleAsEnumRuleImpl {
   this: ReaderMacrosImpl & MacroCommons & StdExtensions & AnnotationSupport =>
@@ -88,7 +87,7 @@ trait ReaderHandleAsEnumRuleImpl {
           }
       }
 
-      val childrenList = StableChildrenOrder.directChildren(ReaderHandleAsEnumRuleImpl.this)(enumm)
+      val childrenList = directSubtypesOf(enumm)
       val allCaseObjects = Type[A].isEnumeration || Type[A].isJavaEnum ||
         childrenList.forall { case (_, child) =>
           SingletonValue.unapply(child.Underlying).isDefined

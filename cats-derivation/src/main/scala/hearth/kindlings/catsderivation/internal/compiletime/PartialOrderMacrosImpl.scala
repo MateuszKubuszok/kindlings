@@ -275,29 +275,28 @@ trait PartialOrderMacrosImpl extends StrictDerivationSupport with InstanceScopeS
         y: Expr[A]
     ): MIO[Expr[Double]] = {
       implicit val DoubleType: Type[Double] = PartialOrderTypes.Double
-      enumm
-        .matchOn[MIO, Double](x) { matchedX =>
-          import matchedX.{value as caseX, Underlying as EnumCase}
-          SingletonValue.unapply(Type[EnumCase]) match {
-            case Some(sv) =>
-              // Reference equality: no unchecked type test on erased singleton types (Scala 3 enums).
-              val singletonExpr = sv.singletonExpr
-              MIO.pure(Expr.quote {
-                if (Expr.splice(y).asInstanceOf[AnyRef] eq Expr.splice(singletonExpr).asInstanceOf[AnyRef]) 0.0
+      matchOnSubtypes[A, Double](enumm, x, directCasesOf(enumm)) { (_, matchedX) =>
+        import matchedX.{value as caseX, Underlying as EnumCase}
+        SingletonValue.unapply(Type[EnumCase]) match {
+          case Some(sv) =>
+            // Reference equality: no unchecked type test on erased singleton types (Scala 3 enums).
+            val singletonExpr = sv.singletonExpr
+            MIO.pure(Expr.quote {
+              if (Expr.splice(y).asInstanceOf[AnyRef] eq Expr.splice(singletonExpr).asInstanceOf[AnyRef]) 0.0
+              else hearth.kindlings.catsderivation.internal.runtime.CatsDerivationFactories.incomparable
+            })
+          case None =>
+            val caseY = Expr.quote(Expr.splice(y).asInstanceOf[EnumCase])
+            val isInstance = Expr.quote(Expr.splice(y).isInstanceOf[EnumCase])
+            derivePartialOrderRecursively[EnumCase](using poctx.nest(caseX, caseY)).map { innerCmp =>
+              // Values of different subtypes are incomparable, like kittens.
+              Expr.quote(
+                if (Expr.splice(isInstance)) Expr.splice(innerCmp)
                 else hearth.kindlings.catsderivation.internal.runtime.CatsDerivationFactories.incomparable
-              })
-            case None =>
-              val caseY = Expr.quote(Expr.splice(y).asInstanceOf[EnumCase])
-              val isInstance = Expr.quote(Expr.splice(y).isInstanceOf[EnumCase])
-              derivePartialOrderRecursively[EnumCase](using poctx.nest(caseX, caseY)).map { innerCmp =>
-                // Values of different subtypes are incomparable, like kittens.
-                Expr.quote(
-                  if (Expr.splice(isInstance)) Expr.splice(innerCmp)
-                  else hearth.kindlings.catsderivation.internal.runtime.CatsDerivationFactories.incomparable
-                )
-              }
-          }
+              )
+            }
         }
+      }
         .flatMap {
           case Some(result) => MIO.pure(result)
           case None         => MIO.fail(PartialOrderDerivationError.NoChildrenInSealedTrait(Type[A].prettyPrint))
