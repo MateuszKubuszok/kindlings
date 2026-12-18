@@ -127,6 +127,7 @@ trait ReaderMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final reader result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogReaderDerivation) RenderFrom(Log.Level.Info) else DontRender,

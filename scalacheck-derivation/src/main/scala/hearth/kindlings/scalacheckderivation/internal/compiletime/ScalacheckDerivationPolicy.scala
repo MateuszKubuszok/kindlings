@@ -10,10 +10,10 @@ trait ScalacheckDerivationPolicy extends hearth.kindlings.derivation.compiletime
 
   override protected def derivationOptInImportHint: String =
     "import hearth.kindlings.scalacheckderivation.policy.allowDerivationForScalacheckDerivation"
-  override protected def isDerivationOptInMarkerInScope: Boolean = {
+  override protected def derivationOptInMarker: Option[Expr_??] = {
     implicit val AllowDerivationT: Type[hearth.kindlings.scalacheckderivation.AllowDerivation] =
       Type.of[hearth.kindlings.scalacheckderivation.AllowDerivation]
-    Expr.summonImplicit[hearth.kindlings.scalacheckderivation.AllowDerivation].isDefined
+    Expr.summonImplicit[hearth.kindlings.scalacheckderivation.AllowDerivation].toOption.map(_.as_??)
   }
 }
 // $COVERAGE-ON$

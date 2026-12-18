@@ -747,6 +747,7 @@ trait CodecMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final key codec result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         "KindlingsJsonCodec.deriveKeyCodec",
         infoRendering = if (shouldWeLogCodecDerivation) RenderFrom(Log.Level.Info) else DontRender,
@@ -862,6 +863,7 @@ trait CodecMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final combined json codec result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         "KindlingsJsonCodec.derived",
         infoRendering = if (shouldWeLogCodecDerivation) RenderFrom(Log.Level.Info) else DontRender,
@@ -914,6 +916,7 @@ trait CodecMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final encoder-only result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogCodecDerivation) RenderFrom(Log.Level.Info) else DontRender,
@@ -967,6 +970,7 @@ trait CodecMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final decoder-only result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogCodecDerivation) RenderFrom(Log.Level.Info) else DontRender,
@@ -1040,6 +1044,7 @@ trait CodecMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final codec result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogCodecDerivation) RenderFrom(Log.Level.Info) else DontRender,

@@ -150,6 +150,7 @@ trait DecoderMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final decoder result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         "AvroDecoder.derived",
         infoRendering = if (shouldWeLogDecoderDerivation) RenderFrom(Log.Level.Info) else DontRender,
@@ -204,6 +205,7 @@ trait DecoderMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final decoder result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogDecoderDerivation) RenderFrom(Log.Level.Info) else DontRender,

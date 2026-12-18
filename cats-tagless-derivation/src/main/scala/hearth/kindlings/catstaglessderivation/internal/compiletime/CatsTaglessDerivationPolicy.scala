@@ -15,10 +15,10 @@ trait CatsTaglessDerivationPolicy extends hearth.kindlings.derivation.compiletim
   override protected def derivationOptInImportHint: String =
     "import hearth.kindlings.catstaglessderivation.policy.allowDerivationForCatsTaglessDerivation"
 
-  override protected def isDerivationOptInMarkerInScope: Boolean = {
+  override protected def derivationOptInMarker: Option[Expr_??] = {
     implicit val AllowDerivationT: Type[hearth.kindlings.catstaglessderivation.AllowDerivation] =
       Type.of[hearth.kindlings.catstaglessderivation.AllowDerivation]
-    Expr.summonImplicit[hearth.kindlings.catstaglessderivation.AllowDerivation].isDefined
+    Expr.summonImplicit[hearth.kindlings.catstaglessderivation.AllowDerivation].toOption.map(_.as_??)
   }
 }
 // $COVERAGE-ON$

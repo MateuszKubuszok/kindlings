@@ -282,6 +282,7 @@ trait DecoderMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final decoder result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         "KindlingsDecoder.derived",
         infoRendering = if (shouldWeLogDecoderDerivation) RenderFrom(Log.Level.Info) else DontRender,
@@ -428,6 +429,7 @@ trait DecoderMacrosImpl
           }
         }
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         "KindlingsDecoder.patch",
         infoRendering = if (shouldWeLogDecoderDerivation) RenderFrom(Log.Level.Info) else DontRender,
@@ -651,6 +653,7 @@ trait DecoderMacrosImpl
           }
         }
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogDecoderDerivation) RenderFrom(Log.Level.Info) else DontRender,
@@ -693,6 +696,7 @@ trait DecoderMacrosImpl
           }
         }
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         "KindlingsDecoder.deriveUnwrapped",
         infoRendering = if (shouldWeLogDecoderDerivation) RenderFrom(Log.Level.Info) else DontRender,
@@ -780,6 +784,7 @@ trait DecoderMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final decoder result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogDecoderDerivation) RenderFrom(Log.Level.Info) else DontRender,

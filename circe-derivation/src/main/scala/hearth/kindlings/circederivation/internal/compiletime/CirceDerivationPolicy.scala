@@ -12,10 +12,10 @@ trait CirceDerivationPolicy extends hearth.kindlings.derivation.compiletime.Deri
   override protected def derivationOptInImportHint: String =
     "import hearth.kindlings.circederivation.policy.allowDerivationForCirceDerivation"
 
-  override protected def isDerivationOptInMarkerInScope: Boolean = {
+  override protected def derivationOptInMarker: Option[Expr_??] = {
     implicit val AllowDerivationT: Type[hearth.kindlings.circederivation.AllowDerivation] =
       Type.of[hearth.kindlings.circederivation.AllowDerivation]
-    Expr.summonImplicit[hearth.kindlings.circederivation.AllowDerivation].isDefined
+    Expr.summonImplicit[hearth.kindlings.circederivation.AllowDerivation].toOption.map(_.as_??)
   }
 }
 // $COVERAGE-ON$

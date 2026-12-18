@@ -142,6 +142,7 @@ trait ContravariantMacrosImpl extends CatsDerivationTimeout with CatsDerivationE
       }
       .map(withInstanceScopedVals(_))
       .flatTap(result => Log.info(s"Derived final result: ${result.prettyPrint}"))
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogContravariantDerivation) RenderFrom(Log.Level.Info) else DontRender,

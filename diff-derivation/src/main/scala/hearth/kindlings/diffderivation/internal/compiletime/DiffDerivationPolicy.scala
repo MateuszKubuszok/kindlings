@@ -6,10 +6,10 @@ import hearth.MacroCommons
 trait DiffDerivationPolicy extends hearth.kindlings.derivation.compiletime.DerivationPolicy { this: MacroCommons =>
   override protected def derivationOptInImportHint: String =
     "import hearth.kindlings.diffderivation.policy.allowDerivationForDiffDerivation"
-  override protected def isDerivationOptInMarkerInScope: Boolean = {
+  override protected def derivationOptInMarker: Option[Expr_??] = {
     implicit val AllowDerivationT: Type[hearth.kindlings.diffderivation.AllowDerivation] =
       Type.of[hearth.kindlings.diffderivation.AllowDerivation]
-    Expr.summonImplicit[hearth.kindlings.diffderivation.AllowDerivation].isDefined
+    Expr.summonImplicit[hearth.kindlings.diffderivation.AllowDerivation].toOption.map(_.as_??)
   }
 }
 // $COVERAGE-ON$

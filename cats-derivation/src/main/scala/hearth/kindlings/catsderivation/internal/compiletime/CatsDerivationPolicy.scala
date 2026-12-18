@@ -14,10 +14,10 @@ trait CatsDerivationPolicy extends hearth.kindlings.derivation.compiletime.Deriv
   override protected def derivationOptInImportHint: String =
     "import hearth.kindlings.catsderivation.policy.allowDerivationForCatsDerivation"
 
-  override protected def isDerivationOptInMarkerInScope: Boolean = {
+  override protected def derivationOptInMarker: Option[Expr_??] = {
     implicit val AllowDerivationT: Type[hearth.kindlings.catsderivation.AllowDerivation] =
       Type.of[hearth.kindlings.catsderivation.AllowDerivation]
-    Expr.summonImplicit[hearth.kindlings.catsderivation.AllowDerivation].isDefined
+    Expr.summonImplicit[hearth.kindlings.catsderivation.AllowDerivation].toOption.map(_.as_??)
   }
 }
 // $COVERAGE-ON$

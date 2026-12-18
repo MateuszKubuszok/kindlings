@@ -7,10 +7,10 @@ trait TapirSchemaDerivationPolicy extends hearth.kindlings.derivation.compiletim
   this: MacroCommons =>
   override protected def derivationOptInImportHint: String =
     "import hearth.kindlings.tapirschemaderivation.policy.allowDerivationForTapirSchemaDerivation"
-  override protected def isDerivationOptInMarkerInScope: Boolean = {
+  override protected def derivationOptInMarker: Option[Expr_??] = {
     implicit val AllowDerivationT: Type[hearth.kindlings.tapirschemaderivation.AllowDerivation] =
       Type.of[hearth.kindlings.tapirschemaderivation.AllowDerivation]
-    Expr.summonImplicit[hearth.kindlings.tapirschemaderivation.AllowDerivation].isDefined
+    Expr.summonImplicit[hearth.kindlings.tapirschemaderivation.AllowDerivation].toOption.map(_.as_??)
   }
 }
 // $COVERAGE-ON$

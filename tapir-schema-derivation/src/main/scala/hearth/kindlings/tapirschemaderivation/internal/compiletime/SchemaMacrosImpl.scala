@@ -152,6 +152,7 @@ trait SchemaMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final schema result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogSchemaDerivation) RenderFrom(Log.Level.Info) else DontRender,

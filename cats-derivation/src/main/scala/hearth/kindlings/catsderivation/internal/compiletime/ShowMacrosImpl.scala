@@ -74,6 +74,7 @@ trait ShowMacrosImpl
         } yield cacheState.toValDefs.use(_ => adapt(callShow))
       }
       .flatTap(result => Log.info(s"Derived final result: ${result.prettyPrint}"))
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogShowDerivation) RenderFrom(Log.Level.Info) else DontRender,

@@ -35,9 +35,9 @@ trait FastShowPrettyMacrosImpl
   override protected def derivationOptInImportHint: String =
     "import hearth.kindlings.fastshowpretty.policy.allowDerivationForFastShowPretty"
 
-  override protected def isDerivationOptInMarkerInScope: Boolean = {
+  override protected def derivationOptInMarker: Option[Expr_??] = {
     implicit val AllowDerivation: Type[FastShowPretty.AllowDerivation] = Types.AllowDerivation
-    Expr.summonImplicit[FastShowPretty.AllowDerivation].isDefined
+    Expr.summonImplicit[FastShowPretty.AllowDerivation].toOption.map(_.as_??)
   }
 
   // Entrypoints to the macro
@@ -133,6 +133,7 @@ trait FastShowPrettyMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final result for: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogDerivation) RenderFrom(Log.Level.Info) else DontRender,

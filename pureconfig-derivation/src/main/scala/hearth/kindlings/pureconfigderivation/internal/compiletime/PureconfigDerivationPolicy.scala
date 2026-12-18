@@ -7,10 +7,10 @@ trait PureconfigDerivationPolicy extends hearth.kindlings.derivation.compiletime
   this: MacroCommons =>
   override protected def derivationOptInImportHint: String =
     "import hearth.kindlings.pureconfigderivation.policy.allowDerivationForPureconfigDerivation"
-  override protected def isDerivationOptInMarkerInScope: Boolean = {
+  override protected def derivationOptInMarker: Option[Expr_??] = {
     implicit val AllowDerivationT: Type[hearth.kindlings.pureconfigderivation.AllowDerivation] =
       Type.of[hearth.kindlings.pureconfigderivation.AllowDerivation]
-    Expr.summonImplicit[hearth.kindlings.pureconfigderivation.AllowDerivation].isDefined
+    Expr.summonImplicit[hearth.kindlings.pureconfigderivation.AllowDerivation].toOption.map(_.as_??)
   }
 }
 // $COVERAGE-ON$

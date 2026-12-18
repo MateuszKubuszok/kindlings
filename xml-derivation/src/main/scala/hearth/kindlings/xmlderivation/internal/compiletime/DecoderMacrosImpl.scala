@@ -146,6 +146,7 @@ trait DecoderMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final XML decoder result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogDecoderDerivation) RenderFrom(Log.Level.Info) else DontRender,

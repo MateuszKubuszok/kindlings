@@ -365,6 +365,7 @@ trait CodecMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final codec result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogCodecDerivation) RenderFrom(Log.Level.Info) else DontRender,

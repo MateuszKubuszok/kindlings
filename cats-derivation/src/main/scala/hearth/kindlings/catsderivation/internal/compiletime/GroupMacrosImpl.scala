@@ -110,6 +110,7 @@ trait GroupMacrosImpl
         } yield cacheState.toValDefs.use(_ => adapt(result.empty, callCombine, callInverse))
       }
       .flatTap(result => Log.info(s"Derived final result: ${result.prettyPrint}"))
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogSemigroupDerivation) RenderFrom(Log.Level.Info) else DontRender,

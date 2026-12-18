@@ -1256,7 +1256,9 @@ lazy val derivationPolicyTests = projectMatrix
       "-Xmacro-settings:fastShowPrettyDerivation.policy.allowedScopes=hearth.kindlings.policytest.allowed",
       "-Xmacro-settings:fastShowPrettyDerivation.policy.optInByImport=true",
       "-Xmacro-settings:circeDerivation.policy.enabled=opt-in",
-      "-Xmacro-settings:jsoniterDerivation.policy.enabled=opt-in"
+      "-Xmacro-settings:jsoniterDerivation.policy.enabled=opt-in",
+      // the opt-in markers (imported, local and private) must not be reported as unused (kubuszok/kindlings#438)
+      "-Wunused:imports,locals,privates"
     )
   )
 

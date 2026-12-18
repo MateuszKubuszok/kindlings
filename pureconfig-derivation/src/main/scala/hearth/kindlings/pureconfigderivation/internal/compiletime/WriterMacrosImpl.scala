@@ -118,6 +118,7 @@ trait WriterMacrosImpl
       .flatTap { result =>
         Log.info(s"Derived final writer result: ${result.prettyPrint}")
       }
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogWriterDerivation) RenderFrom(Log.Level.Info) else DontRender,

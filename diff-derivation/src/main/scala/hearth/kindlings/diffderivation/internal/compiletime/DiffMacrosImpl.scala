@@ -626,6 +626,7 @@ trait DiffMacrosImpl
         }
       }
       .flatTap(result => Log.info(s"Derived final result: ${result.prettyPrint}"))
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogDiffDerivation) RenderFrom(Log.Level.Info) else DontRender,

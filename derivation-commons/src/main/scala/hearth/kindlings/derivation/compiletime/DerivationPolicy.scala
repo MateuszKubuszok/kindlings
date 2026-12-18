@@ -41,10 +41,43 @@ trait DerivationPolicy extends CaseFieldValuesSupport with EnumCasesSupport { th
   /** Human-readable type class name used in the denial message (e.g. `"FastShowPretty"`). */
   protected def derivationPolicyTypeClassName: String
 
-  /** Whether the per-module opt-in marker implicit is in scope. Each module implements this as
-    * `Expr.summonImplicit[<TypeClass>.AllowDerivation].isDefined`.
+  /** The per-module opt-in marker implicit, if one is in scope. Each module implements this as
+    * `Expr.summonImplicit[<TypeClass>.AllowDerivation].toOption.map(_.as_??)`.
+    *
+    * The found marker is referenced from the generated code (see [[referenceDerivationOptInMarker]]), so that the
+    * import or the `given` providing it is not reported by `-Wunused` (kubuszok/kindlings#438).
     */
-  protected def isDerivationOptInMarkerInScope: Boolean
+  protected def derivationOptInMarker: Option[Expr_??]
+
+  /** Whether the per-module opt-in marker implicit is in scope. */
+  final protected def isDerivationOptInMarkerInScope: Boolean = derivationOptInMarkerFound.isDefined
+
+  private lazy val derivationOptInMarkerFound: Option[Expr_??] = derivationOptInMarker
+
+  /** The marker which permitted this expansion's derivation, to be referenced from the generated code. */
+  private var derivationOptInMarkerUsed: Option[Expr_??] = None
+
+  /** `expr` referencing the opt-in marker that permitted the derivation, if one did: `{ val _ = marker; expr }`.
+    *
+    * The macro only summons the marker, and an implicit that only a macro summons is not a use to `-Wunused`: without
+    * the reference the import (or a local or private `given`) bringing it into scope is reported as unused, which fails
+    * `-Werror` builds (kubuszok/kindlings#438). Apply it to the final expression of each expansion, before
+    * `runToExprOrFail`.
+    */
+  final protected def referenceDerivationOptInMarker[A](expr: Expr[A]): Expr[A] = derivationOptInMarkerUsed match {
+    case Some(marker) =>
+      import marker.{Underlying as Marker, value as markerExpr}
+      implicit val A: Type[A] = expr.tpe
+      Expr.quote {
+        val _ = Expr.splice(markerExpr)
+        Expr.splice(expr)
+      }
+    case None => expr
+  }
+
+  /** Records the marker as used when it is what (possibly among the allowed scopes) permitted an opt-in derivation. */
+  private def recordUsedOptInMarker(): Unit =
+    if (derivationPolicyIsOptIn) derivationOptInMarkerUsed = derivationOptInMarkerFound
 
   /** A copy-pasteable `import ...` line shown in the denial message when opt-in-by-import is enabled (e.g.
     * `"import hearth.kindlings.fastshowpretty.policy.allowDerivationForFastShowPretty"`).
@@ -75,6 +108,7 @@ trait DerivationPolicy extends CaseFieldValuesSupport with EnumCasesSupport { th
         }
     }
 
+    derivationPolicyIsOptIn = mode == DerivationPolicy.Mode.OptIn
     mode match {
       case DerivationPolicy.Mode.AlwaysAllowed => DerivationPolicy.Decision.Allowed
       case DerivationPolicy.Mode.OptIn         =>
@@ -100,6 +134,7 @@ trait DerivationPolicy extends CaseFieldValuesSupport with EnumCasesSupport { th
   }
 
   private var derivationPolicyChecked = false
+  private var derivationPolicyIsOptIn = false
 
   /** The single policy check, run at most once per macro expansion. Yields `()` when derivation is permitted here
     * (recording, the first time, that the check passed so all nested derivations skip it); fails the [[MIO]] with a
@@ -116,6 +151,7 @@ trait DerivationPolicy extends CaseFieldValuesSupport with EnumCasesSupport { th
       derivationPolicyDecision match {
         case DerivationPolicy.Decision.Allowed =>
           derivationPolicyChecked = true
+          recordUsedOptInMarker()
           MIO.pure(())
         case denied: DerivationPolicy.Decision.Denied =>
           MIO.fail(new DerivationPolicy.PolicyViolation(derivationPolicyDeniedMessage(typeName, denied)))
@@ -157,7 +193,7 @@ trait DerivationPolicy extends CaseFieldValuesSupport with EnumCasesSupport { th
     * default `always-allowed` policy. `typeName` is by-name so it is only computed when the policy actually denies.
     */
   protected def enforceDerivationPolicyOrAbort(typeName: => String): Unit = derivationPolicyDecision match {
-    case DerivationPolicy.Decision.Allowed        => ()
+    case DerivationPolicy.Decision.Allowed        => recordUsedOptInMarker()
     case denied: DerivationPolicy.Decision.Denied =>
       Environment.reportErrorAndAbort(derivationPolicyDeniedMessage(typeName, denied))
   }

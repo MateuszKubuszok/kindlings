@@ -60,6 +60,7 @@ trait OrderMacrosImpl
         } yield cacheState.toValDefs.use(_ => adapt(call))
       }
       .flatTap(result => Log.info(s"Derived final result: ${result.prettyPrint}"))
+      .map(referenceDerivationOptInMarker(_))
       .runToExprOrFail(
         macroName,
         infoRendering = if (shouldWeLogOrderDerivation) RenderFrom(Log.Level.Info) else DontRender,

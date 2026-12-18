@@ -8,10 +8,10 @@ trait XmlDerivationPolicy extends hearth.kindlings.derivation.compiletime.Deriva
   override protected def derivationOptInImportHint: String =
     "import hearth.kindlings.xmlderivation.policy.allowDerivationForXmlDerivation"
 
-  override protected def isDerivationOptInMarkerInScope: Boolean = {
+  override protected def derivationOptInMarker: Option[Expr_??] = {
     implicit val AllowDerivationT: Type[hearth.kindlings.xmlderivation.AllowDerivation] =
       Type.of[hearth.kindlings.xmlderivation.AllowDerivation]
-    Expr.summonImplicit[hearth.kindlings.xmlderivation.AllowDerivation].isDefined
+    Expr.summonImplicit[hearth.kindlings.xmlderivation.AllowDerivation].toOption.map(_.as_??)
   }
 }
 // $COVERAGE-ON$
