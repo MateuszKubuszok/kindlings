@@ -770,11 +770,12 @@ trait SchemaMacrosImpl
 
     // Derive schemas for each child, casting to Schema[Any] inside the quote
     // because Schema is invariant and we need a homogeneous list
+    val leafCases = leafCasesOf(e) // computed once: it flattens the whole hierarchy
     val childSchemasResult: MIO[List[Expr[Schema[Any]]]] =
       children.foldLeft(MIO.pure(List.empty[Expr[Schema[Any]]])) { case (acc, (_, child)) =>
         acc.flatMap { results =>
           import child.Underlying as ChildType
-          deriveSchemaOfCase[A, ChildType](leafCasesOf(e))(using sctx.nest[ChildType]).map { childSchemaExpr =>
+          deriveSchemaOfCase[A, ChildType](leafCases)(using sctx.nest[ChildType]).map { childSchemaExpr =>
             results :+ childSchemaExpr.asInstanceOf[Expr[Schema[Any]]]
           }
         }

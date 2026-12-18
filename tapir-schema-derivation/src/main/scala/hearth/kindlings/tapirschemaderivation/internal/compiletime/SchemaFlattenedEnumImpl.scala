@@ -27,10 +27,11 @@ trait SchemaFlattenedEnumImpl extends SchemaSubtypeFlattening {
     val wrapNonObjects: Boolean = sctx.jsonCfg.wrapsNonObjectSubtypesWithDiscriminator
     val wrappedExpr: Expr[Boolean] = sctx.jsonCfg.wrapsSubtypesWithoutDiscriminator
 
+    val allCases = enumCasesOf(e).expandAll // computed once: it flattens the whole hierarchy
     def schemaOf(tpe: ??): MIO[Expr[Schema[Any]]] = {
       import tpe.Underlying as T
       implicit val SchemaT: Type[Schema[T]] = TsTypes.TapirSchemaOf[T]
-      deriveSchemaOfCase[A, T](enumCasesOf(e).expandAll)(using sctx.nest[T]).map { schema =>
+      deriveSchemaOfCase[A, T](allCases)(using sctx.nest[T]).map { schema =>
         Expr.quote(Expr.splice(schema).asInstanceOf[Schema[Any]])
       }
     }

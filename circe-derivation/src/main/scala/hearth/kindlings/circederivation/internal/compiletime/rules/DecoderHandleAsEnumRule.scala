@@ -61,6 +61,8 @@ trait DecoderHandleAsEnumRuleImpl {
 
       // Nested sealed hierarchies are flattened like upstream circe: leaves are dispatched on by their own names.
       val childrenList: List[(String, ??)] = decoderSumEntries[A](enumm)
+      // Computed once: it flattens the whole hierarchy, and it is needed for every subtype.
+      val sumCases = decoderSumCases[A](enumm)
 
       def isSingletonEntry(child: ??): Boolean = SingletonValue.unapply(child.Underlying).isDefined
 
@@ -137,7 +139,7 @@ trait DecoderHandleAsEnumRuleImpl {
                   deriveChildDecoder[A, ChildType](
                     childName,
                     entriesAreCaseObjects,
-                    isRemainderOf[A, ChildType](decoderSumCases[A](enumm)),
+                    isRemainderOf[A, ChildType](sumCases),
                     subtypeName
                   )
                 }
