@@ -27,6 +27,7 @@ trait AlternativeMacrosImpl extends CatsDerivationTimeout with CatsDerivationErr
     val AltFType: Type[cats.Alternative[F]] = Type.CtorK1.of[cats.Alternative].apply[F](using FCtor0)
     val macroName = "Alternative.derived"
     enforceDerivationPolicyOrAbort(AltFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
     // Fields wrapping the type parameter (`List[A]`, `Option[F[A]]`, ...): built field by field, like kittens.
     if (hasWrappedFields[F](using FCtor0))
       return runWrappedFieldsDerivation[F, cats.Alternative[F]](WrappedTC.Alternative, "Alternative.derived")(using

@@ -66,6 +66,7 @@ trait TraverseMacrosImpl extends CatsDerivationTimeout with CatsDerivationErrorS
     val TraverseFType: Type[cats.Traverse[F]] = Type.CtorK1.of[cats.Traverse].apply[F](using FCtor0)
     val macroName = "Traverse.derived"
     enforceDerivationPolicyOrAbort(TraverseFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
 
     implicit val FCtor: Type.Ctor1[F] = FCtor0
     implicit val TraverseFT: Type[cats.Traverse[F]] = TraverseFType

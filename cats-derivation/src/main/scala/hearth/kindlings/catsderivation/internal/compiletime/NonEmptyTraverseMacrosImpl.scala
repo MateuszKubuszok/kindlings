@@ -27,6 +27,7 @@ trait NonEmptyTraverseMacrosImpl
     val NETFType: Type[cats.NonEmptyTraverse[F]] = Type.CtorK1.of[cats.NonEmptyTraverse].apply[F](using FCtor0)
     val macroName = "NonEmptyTraverse.derived"
     enforceDerivationPolicyOrAbort(NETFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
     // Fields wrapping the type parameter (`List[A]`, `Option[F[A]]`, ...): built field by field, like kittens.
     if (hasWrappedFields[F](using FCtor0))
       return runWrappedFieldsDerivation[F, cats.NonEmptyTraverse[F]](

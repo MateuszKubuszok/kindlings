@@ -23,6 +23,7 @@ trait InvariantMacrosImpl extends CatsDerivationTimeout with CatsDerivationError
     val InvariantFType: Type[cats.Invariant[F]] = Type.CtorK1.of[cats.Invariant].apply[F](using FCtor0)
     val macroName = "Invariant.derived"
     enforceDerivationPolicyOrAbort(InvariantFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
 
     implicit val FCtor: Type.Ctor1[F] = FCtor0
     implicit val InvariantFT: Type[cats.Invariant[F]] = InvariantFType

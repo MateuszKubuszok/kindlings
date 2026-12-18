@@ -20,6 +20,7 @@ trait BitraverseMacrosImpl extends CatsDerivationTimeout with CatsDerivationErro
       .asTyped[cats.Bitraverse[F]]
     val macroName = "Bitraverse.derived"
     enforceDerivationPolicyOrAbort(BitraverseFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort2(FCtor0)
 
     implicit val FCtor: Type.Ctor2[F] = FCtor0
     implicit val BitraverseFT: Type[cats.Bitraverse[F]] = BitraverseFType

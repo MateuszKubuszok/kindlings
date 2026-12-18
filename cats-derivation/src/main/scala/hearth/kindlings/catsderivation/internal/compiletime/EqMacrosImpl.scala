@@ -15,6 +15,7 @@ trait EqMacrosImpl
     with rules.EqBuiltInRuleImpl
     with rules.EqValueTypeRuleImpl
     with rules.EqOptionRuleImpl
+    with rules.EqCollectionRuleImpl
     with rules.EqSingletonRuleImpl
     with rules.EqCaseClassRuleImpl
     with rules.EqEnumRuleImpl
@@ -112,6 +113,7 @@ trait EqMacrosImpl
         EqBuiltInRule,
         EqValueTypeRule,
         EqOptionRule,
+        EqCollectionRule,
         EqSingletonRule,
         EqCaseClassRule,
         EqEnumRule

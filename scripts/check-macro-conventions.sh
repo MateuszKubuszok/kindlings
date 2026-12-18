@@ -14,6 +14,10 @@
 #     `AnnotationSupport`), never by position with `Annotations.constructorArguments` /
 #     `decodedConstructorArguments`: positions break with named arguments and defaults, and dropping their `Left`s
 #     made an annotation whose argument could not be evaluated look absent (kubuszok/kindlings#437).
+#  4. A derivation reads only the case fields accessible where it expands (derivation-commons
+#     `CaseFieldValuesSupport.allCaseFieldValuesAt`, which fails with an error naming an inaccessible field): never
+#     `caseFieldValuesAt(..., Anywhere)`, and `productElement` in compile-time code only for tuples / named tuples, or
+#     in a rule which first refuses inaccessible fields with `inaccessibleCaseFieldsReason`.
 #
 # Usage (from the repository root): scripts/check-macro-conventions.sh
 # Exits with 1 when a convention is broken, listing the offending lines.
@@ -54,6 +58,25 @@ violations=$(grep -rn --include='*.scala' -E 'Annotations\.(decodedC|c)onstructo
 if [ -n "$violations" ]; then
   echo "Annotation arguments read by position: use AnnotationSupport (getAnnotationStringArg(param, \"name\") & co.)"
   echo "or Annotations.parse(annotation).flatMap(_.argument[A](\"name\")).flatMap(_.valueOrDefault):"
+  echo "$violations"
+  echo
+  failed=1
+fi
+
+# 4. case fields read only where they are accessible
+violations=$(grep -rn --include='*.scala' -E 'caseFieldValuesAt\([^)]*Anywhere' -- */src/main 2>/dev/null |
+  grep -v -E '^[^:]+:[0-9]+:[[:space:]]*(\*|/\*\*|//)')
+for file in $(grep -rl --include='*.scala' -E '\.productElement\(' -- */src/main 2>/dev/null | grep '/compiletime/' |
+  grep -v -E 'Tuple[A-Za-z]*\.scala$'); do
+  if ! grep -q 'inaccessibleCaseFieldsReason' "$file"; then
+    violations="$violations
+$(grep -n -E '\.productElement\(' "$file" | grep -v -E '^[0-9]+:[[:space:]]*(\*|/\*\*|//)' | sed "s|^|$file:|")"
+  fi
+done
+violations=$(printf '%s' "$violations" | sed '/^$/d')
+if [ -n "$violations" ]; then
+  echo "Case fields read around their visibility: use allCaseFieldValuesAt (derivation-commons CaseFieldValuesSupport),"
+  echo "which fails the derivation for a field not accessible where it expands:"
   echo "$violations"
   echo
   failed=1

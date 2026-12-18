@@ -382,7 +382,7 @@ scalacOptions += "-Xmacro-settings:yamlDerivation.logDerivation=true"
 | Repeated key in a mapping decoded as a case class | Its last value | Same |
 | Key that is not a scalar in such a mapping | `Parameter of a class must be a scalar value` | Same |
 | Default value expressions | Evaluated only when the field is absent, on every such decode | Same |
-| `private val` constructor fields | Written and read | Same |
+| `private val` constructor fields | Written and read wherever derived | Written when the encoder is derived in the class or its companion object (elsewhere a compile error); read anywhere |
 | Collections, maps and `Option`s of derived types | Through the element's `given` instance | Derived in place, with the same results and failures (`Could't construct scala.collection.immutable.List from ...`) |
 | Map keys | Any type with a `YamlDecoder` / `YamlEncoder` (no key type class: a custom `YamlDecoder[String]` applies to keys too) | Key codecs (`YamlKeyDecoder` / `YamlKeyEncoder`, see [Map keys](#map-keys)): built in for scalars, derived for enums of case objects and value types; `YamlDecoder` / `YamlEncoder` only for complex keys |
 | After a failing field | Every field is decoded, the first failure is reported | The first failure is reported; later fields are not decoded (their defaults are not evaluated) |

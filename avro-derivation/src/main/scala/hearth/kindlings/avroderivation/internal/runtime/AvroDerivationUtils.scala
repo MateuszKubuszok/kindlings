@@ -1082,6 +1082,9 @@ object AvroDerivationUtils {
     }
   }
 
-  /** Reads a case class field that has no accessor (`private val`) through `Product`. */
+  /** Kept only for binary compatibility: encoders derived by Kindlings 0.4.1 read a `private val` field through it. The
+    * derivation no longer reads fields around their visibility (it fails instead). Remove in the next
+    * binary-incompatible release.
+    */
   def productElement(value: Any, index: Int): Any = value.asInstanceOf[Product].productElement(index)
 }

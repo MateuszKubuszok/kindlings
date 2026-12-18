@@ -38,6 +38,7 @@ trait DiffMacrosImpl
     val StringType: Type.Lazy[String] = Type.Lazy(Type.of[String])
     val BooleanType: Type.Lazy[Boolean] = Type.Lazy(Type.of[Boolean])
     val IntType: Type.Lazy[Int] = Type.Lazy(Type.of[Int])
+    val IterableOnceType: Type.Lazy[IterableOnce[Any]] = Type.Lazy(Type.of[IterableOnce[Any]])
     val ByteType: Type.Lazy[Byte] = Type.Lazy(Type.of[Byte])
     val ShortType: Type.Lazy[Short] = Type.Lazy(Type.of[Short])
     val LongType: Type.Lazy[Long] = Type.Lazy(Type.of[Long])
@@ -247,23 +248,27 @@ trait DiffMacrosImpl
   object SnapshotCaseClassRule extends SnapshotDerivationRule("Snapshot as case class") {
     @scala.annotation.nowarn("msg=is never used|unused")
     def apply[A: SnapshotCtx]: MIO[Rule.Applicability[Expr[DiffResult]]] =
-      CaseClass.parse[A].toEither match {
-        case Right(caseClass) =>
-          implicit val DRT: Type[DiffResult] = DiffTypes.DiffResultType
-          implicit val ST: Type[String] = DiffTypes.StringType
-          val defBuilder = ValDefBuilder.ofDef1[A, DiffResult](s"snapshot_${Type[A].shortName}")
-          for {
-            _ <- sctx.cache.forwardDeclare("cached-snapshot-method", defBuilder)
-            _ <- MIO.scoped { runSafe =>
-              runSafe(sctx.cache.buildCachedWith("cached-snapshot-method", defBuilder) { case (_, value) =>
-                runSafe(deriveSnapshotCaseClass[A](caseClass, value))
-              })
-            }
-            result <- SnapshotUseCachedRule[A]
-          } yield result
-        case Left(reason) =>
-          MIO.pure(Rule.yielded(reason.toString))
-      }
+      if (Type[A] <:< DiffTypes.IterableOnceType)
+        // a collection is not a sealed hierarchy (`::` has a `private[scala]` field): its snapshot is its `toString`
+        MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is a collection"))
+      else
+        CaseClass.parse[A].toEither match {
+          case Right(caseClass) =>
+            implicit val DRT: Type[DiffResult] = DiffTypes.DiffResultType
+            implicit val ST: Type[String] = DiffTypes.StringType
+            val defBuilder = ValDefBuilder.ofDef1[A, DiffResult](s"snapshot_${Type[A].shortName}")
+            for {
+              _ <- sctx.cache.forwardDeclare("cached-snapshot-method", defBuilder)
+              _ <- MIO.scoped { runSafe =>
+                runSafe(sctx.cache.buildCachedWith("cached-snapshot-method", defBuilder) { case (_, value) =>
+                  runSafe(deriveSnapshotCaseClass[A](caseClass, value))
+                })
+              }
+              result <- SnapshotUseCachedRule[A]
+            } yield result
+          case Left(reason) =>
+            MIO.pure(Rule.yielded(reason.toString))
+        }
 
     private def deriveSnapshotCaseClass[A: SnapshotCtx](
         caseClass: CaseClass[A],
@@ -319,22 +324,26 @@ trait DiffMacrosImpl
   @scala.annotation.nowarn("msg=is never used|is unchecked")
   object SnapshotEnumRule extends SnapshotDerivationRule("Snapshot as enum") {
     def apply[A: SnapshotCtx]: MIO[Rule.Applicability[Expr[DiffResult]]] =
-      Enum.parse[A].toEither match {
-        case Right(enumm) =>
-          implicit val DRT: Type[DiffResult] = DiffTypes.DiffResultType
-          val defBuilder = ValDefBuilder.ofDef1[A, DiffResult](s"snapshot_${Type[A].shortName}")
-          for {
-            _ <- sctx.cache.forwardDeclare("cached-snapshot-method", defBuilder)
-            _ <- MIO.scoped { runSafe =>
-              runSafe(sctx.cache.buildCachedWith("cached-snapshot-method", defBuilder) { case (_, value) =>
-                runSafe(deriveSnapshotEnum[A](enumm, value))
-              })
-            }
-            result <- SnapshotUseCachedRule[A]
-          } yield result
-        case Left(reason) =>
-          MIO.pure(Rule.yielded(reason.toString))
-      }
+      if (Type[A] <:< DiffTypes.IterableOnceType)
+        // a collection is not a sealed hierarchy (`::` has a `private[scala]` field): its snapshot is its `toString`
+        MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is a collection"))
+      else
+        Enum.parse[A].toEither match {
+          case Right(enumm) =>
+            implicit val DRT: Type[DiffResult] = DiffTypes.DiffResultType
+            val defBuilder = ValDefBuilder.ofDef1[A, DiffResult](s"snapshot_${Type[A].shortName}")
+            for {
+              _ <- sctx.cache.forwardDeclare("cached-snapshot-method", defBuilder)
+              _ <- MIO.scoped { runSafe =>
+                runSafe(sctx.cache.buildCachedWith("cached-snapshot-method", defBuilder) { case (_, value) =>
+                  runSafe(deriveSnapshotEnum[A](enumm, value))
+                })
+              }
+              result <- SnapshotUseCachedRule[A]
+            } yield result
+          case Left(reason) =>
+            MIO.pure(Rule.yielded(reason.toString))
+        }
 
     private def deriveSnapshotEnum[A: SnapshotCtx](
         enumm: Enum[A],

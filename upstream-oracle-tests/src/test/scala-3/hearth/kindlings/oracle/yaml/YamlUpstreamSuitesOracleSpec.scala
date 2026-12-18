@@ -108,6 +108,11 @@ final case class YuTree(value: Int, children: List[YuTree])
 final case class YuPrivate(name: String, private val secret: Int) {
   def reveal: Int = secret
 }
+object YuPrivate {
+  // derived in the companion object, where `secret` is accessible (elsewhere it is a compile error)
+  private given YamlConfig = YamlConfig.default
+  val kindlingsCodec: YamlCodec[YuPrivate] = YamlCodec.make(KindlingsYamlDecoder.derived, KindlingsYamlEncoder.derived)
+}
 final case class YuWrapper(value: Int) extends AnyVal
 // a user-provided item decoder counting the items it reads: shows which items of a list are decoded
 final case class YuCountedItem(value: Int)
@@ -161,7 +166,7 @@ final class YamlUpstreamSuitesOracleSpec extends MacroSuite {
     val bigs: YamlDecoder[YuBigs] = KindlingsYamlDecoder.derived
     val generic: YamlCodec[YuGeneric[Int]] = codec
     val tree: YamlCodec[YuTree] = codec
-    val priv: YamlCodec[YuPrivate] = codec
+    val priv: YamlCodec[YuPrivate] = YuPrivate.kindlingsCodec
     val wrapped: YamlCodec[YuWrapped] = codec
     val tuple: YamlCodec[(Int, String)] = codec
     val either: YamlCodec[Either[YuPort, YuRedis]] = codec

@@ -102,6 +102,7 @@ trait ApplicativeMacrosImpl
     val ApplicativeFType: Type[cats.Applicative[F]] = Type.CtorK1.of[cats.Applicative].apply[F](using FCtor0)
     val macroName = "Applicative.derived"
     enforceDerivationPolicyOrAbort(ApplicativeFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
     // Fields wrapping the type parameter (`List[A]`, `Option[F[A]]`, ...): built field by field, like kittens.
     if (hasWrappedFields[F](using FCtor0))
       return runWrappedFieldsDerivation[F, cats.Applicative[F]](WrappedTC.Applicative, "Applicative.derived")(using

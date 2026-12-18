@@ -190,6 +190,7 @@ trait FunctorMacrosImpl
     val FunctorFType: Type[cats.Functor[F]] = Type.CtorK1.of[cats.Functor].apply[F](using FCtor0)
     val macroName = "Functor.derived"
     enforceDerivationPolicyOrAbort(FunctorFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
 
     implicit val FCtor: Type.Ctor1[F] = FCtor0
     implicit val FunctorFT: Type[cats.Functor[F]] = FunctorFType

@@ -112,8 +112,9 @@ object YamlDerivationUtils {
     else ScalarNode(org.virtuslab.yaml.YamlEncoder.escapeSpecialCharacters(key))
   }
 
-  /** A case class field that is not accessible from the derived code (a `private val` constructor parameter): read by
-    * its position, as scala-yaml's derived encoders read every field (`productIterator`).
+  /** Kept only for binary compatibility: encoders derived by Kindlings 0.4.1 read a `private val` field through it. The
+    * derivation no longer reads fields around their visibility (it fails instead). Remove in the next
+    * binary-incompatible release.
     */
   def productField(value: Any, index: Int): Any = value.asInstanceOf[Product].productElement(index)
 

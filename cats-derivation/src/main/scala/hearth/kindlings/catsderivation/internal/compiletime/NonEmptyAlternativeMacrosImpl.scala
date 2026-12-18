@@ -29,6 +29,7 @@ trait NonEmptyAlternativeMacrosImpl
     val NEAFType: Type[cats.NonEmptyAlternative[F]] = Type.CtorK1.of[cats.NonEmptyAlternative].apply[F](using FCtor0)
     val macroName = "NonEmptyAlternative.derived"
     enforceDerivationPolicyOrAbort(NEAFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
     // Fields wrapping the type parameter (`List[A]`, `Option[F[A]]`, ...): built field by field, like kittens.
     if (hasWrappedFields[F](using FCtor0))
       return runWrappedFieldsDerivation[F, cats.NonEmptyAlternative[F]](

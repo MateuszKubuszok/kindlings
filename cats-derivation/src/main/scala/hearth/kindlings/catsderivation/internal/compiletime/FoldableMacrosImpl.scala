@@ -63,6 +63,7 @@ trait FoldableMacrosImpl extends CatsDerivationTimeout with CatsDerivationErrorS
     val FoldableFType: Type[cats.Foldable[F]] = Type.CtorK1.of[cats.Foldable].apply[F](using FCtor0)
     val macroName = "Foldable.derived"
     enforceDerivationPolicyOrAbort(FoldableFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
 
     implicit val FCtor: Type.Ctor1[F] = FCtor0
     implicit val FoldableFT: Type[cats.Foldable[F]] = FoldableFType

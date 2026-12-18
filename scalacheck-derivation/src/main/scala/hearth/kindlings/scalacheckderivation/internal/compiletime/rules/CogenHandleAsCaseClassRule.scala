@@ -35,6 +35,12 @@ trait CogenHandleAsCaseClassRuleImpl { this: CogenMacrosImpl & MacroCommons & St
     private def deriveCaseClassCogen[A: CogenCtx](
         caseClass: CaseClass[A]
     ): MIO[Expr[Cogen[A]]] = {
+      inaccessibleCaseFieldsReason(caseClass) match {
+        case Some(reason) =>
+          val err = new hearth.kindlings.derivation.compiletime.CaseFieldValuesSupport.InaccessibleCaseField(reason)
+          return Log.error(err.getMessage) >> MIO.fail(err)
+        case None => // OK
+      }
       val constructor = caseClass.primaryConstructor
       val fieldsList = constructor.totalParameters.flatten.toList
       implicit val CogenA: Type[Cogen[A]] = CogenTypes.Cogen[A]

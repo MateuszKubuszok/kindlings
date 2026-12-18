@@ -53,6 +53,7 @@ The only differences are the ones documented below ("Design decisions" and "Defa
 | `@AvroScalePrecision` on avro4s 5 | Declared but ignored (the implicit `ScalePrecision` applies) | `@avroScalePrecision(precision, scale)` is honoured on both Scala versions | Superset |
 | avro4s 5 gaps | No recursive types, value classes, `scala.Enumeration`, working `FieldMapper` | All supported (compared with avro4s 4 on Scala 2.13) | Superset |
 | `@AvroProp` with a `JsonNode` (avro4s 5) | avro4s 5's `@AvroProp` also takes a `JsonNode` value | `@avroProp` values are Strings, as avro4s 4's, on both Scala versions | Follows avro4s 4; annotation arguments must be literals |
+| `private val` constructor fields | Encoded wherever the encoder is derived | Encoded when the encoder is derived in the class or its companion object; elsewhere a compile error naming the field (0.4.1 read it with `productElement`) | A derivation reads only what the code where it expands can access |
 | Default of a decimal (avro4s bug) | The schema default of a `BigDecimal` field is written as its decimal string (`"964.55"`), which Avro reads as the bytes of those characters, i.e. another number | The bytes of the unscaled value, as the Avro specification requires for a `bytes` default | avro4s' default is wrong for every Avro reader; Kindlings writes the spec's form (or no default: `withoutScalaDefaultsInSchema`) |
 | Record defaults (avro4s 4 bug) | `None` fields are left out of a case class default (`{"name": "x"}`) | The complete record (`{"name": "x", "age": null}`), as avro4s 5 | Avro rejects the incomplete default when it is needed |
 | Sealed trait's `@AvroNamespace` (avro4s 4) | Applied to the subtypes only as members of the trait's union; a subtype derived on its own keeps its package | A subtype without its own `@avroNamespace` always takes its sealed parent's (as avro4s 5) | The encoder builds a subtype's record from the subtype's own schema: it must have the name it has in the union |
@@ -245,7 +246,8 @@ Kindlings uses `Int` priority (upstream avro4s uses `Float`). Higher priority va
 
 | Feature | kittens | Kindlings | Status |
 |---|---|---|---|
-| `private val` constructor fields | Included by every type class (`Show`, `Eq`, `Order`, `Hash`, `Semigroup`, `Functor`, `Traverse`, ...) | Same (fixed: `Show`/`Eq`/`Order`/`Hash` used to ignore them; `Semigroup`, `Monoid`, `Functor`, `Traverse` & co. failed to derive) | Parity |
+| `private val` constructor fields | Included by every type class (`Show`, `Eq`, `Order`, `Hash`, `Semigroup`, `Functor`, `Traverse`, ...), wherever derived | Included when derived in the class or its companion object; elsewhere a compile error naming the field (0.4.1 read it with `productElement`) | Difference |
+| Collection fields whose elements have no instance (`case class Tree(children: List[Tree])`) | `Eq`/`Order`/`PartialOrder`/`Hash` of the collection from the element's derived instance | Compared and hashed element by element (fixed: 0.4.0 compared only the first element of a `List` field; 0.4.1 read `::`'s private field) | Parity |
 | Case classes (products) | Yes | Yes | Parity |
 | Sealed traits (coproducts) — Show, Eq, Order, Hash | Yes | Yes | Parity |
 | Sealed traits (coproducts) — Functor, Foldable, Traverse (e.g., `IList[A]`) | Yes (both, via Shapeless on 2 / Mirrors on 3) | Yes (both Scala 2+3) | Parity |
@@ -423,7 +425,7 @@ still keep the first algebra's members without `F`. The shapes blocked by Hearth
 
 | Type | Support |
 |---|---|
-| Case classes with `private val` constructor fields | Compared like every other field (fixed: they used to be ignored, so values differing only there were reported identical) |
+| Case classes with `private val` constructor fields | Compared like every other field when derived in the class or its companion object; elsewhere a compile error naming the field (0.4.1 read it with `productElement`) |
 | Primitives, String | Built-in (value comparison + string diff) |
 | Case classes | Field-by-field structural diff → `DiffResult.Record` |
 | Sealed traits | Variant matching → `DiffResult.Variant` / `DiffResult.TypeMismatch` |
@@ -527,7 +529,7 @@ of the name transformations, `decodeStrict`, compile-time errors, the macro anno
 
 | Feature | circe | Kindlings | Status |
 |---|---|---|---|
-| `private val` constructor fields | Encoded and decoded (Shapeless / `Mirror` read every constructor parameter) | Same (fixed: the encoder used to leave them out, so the decoder could not read its output) | Parity |
+| `private val` constructor fields | Encoded and decoded wherever derived (Shapeless / `Mirror` read every constructor parameter) | Encoded when the encoder is derived in the class or its companion object; elsewhere a compile error naming the field (0.4.1 read it with `productElement`); decoded anywhere | Difference |
 | Explicit unwrapping | `deriveUnwrapped*` (any single-field case class; both Scala 2+3) | `KindlingsEncoder/KindlingsDecoder.deriveUnwrapped` (same) | Parity |
 | Tuples | Encoded/decoded as JSON arrays of the exact arity | Same, also for tuples containing derived types | Parity |
 | Recursive types | Scala 2: needs Shapeless `Lazy`; Scala 3: broken with fully-automatic `generic.auto` derivation ([#1980](https://github.com/circe/circe/issues/1980)) | Works without wrappers | Improvement |
@@ -880,7 +882,7 @@ Type-class instances for primitives, collections, java.time, `java.net`, `java.n
 
 | Feature | PureConfig | Kindlings | Status |
 |---|---|---|---|
-| `private val` constructor fields | Written and read | Same (fixed: the writer used to leave them out) | Parity |
+| `private val` constructor fields | Written and read wherever derived | Written when the writer is derived in the class or its companion object; elsewhere a compile error naming the field (0.4.1 read it with `productElement`); read anywhere | Difference |
 | Primitives, `String`, `BigDecimal`, `BigInt` | Yes (via `BasicReaders`) | Reused from upstream | Parity |
 | `Option[A]` (missing key → `None`) | Yes (via `optionReader`) | Reused from upstream | Parity |
 | `ReadsMissingKeys` readers of field types | A reader that is a `ReadsMissingKeys` is given the missing key; any other reader (also a user-provided one of an `Option` type) gets `KeyNotFound` | Same | Parity |
@@ -1014,7 +1016,7 @@ objects, no upstream counterpart), `@configKey`, `@transientField`.
 
 | Feature | Manual / scalacheck-shapeless | Kindlings | Status |
 |---|---|---|---|
-| `private val` constructor fields | Perturbed (`Cogen`) and shrunk (`Shrink`) like the other fields | Same | Parity |
+| `private val` constructor fields | Perturbed (`Cogen`) and shrunk (`Shrink`) like the other fields | Same when derived in the class or its companion object; elsewhere a compile error naming the field (0.4.1 read it with `productElement`) | Difference |
 | Primitives (`Boolean`, `Byte`, `Short`, `Int`, `Long`, `Float`, `Double`, `Char`, `String`, `Unit`) | ScalaCheck built-in | Yes (built-in rule) | Parity |
 | `BigInt`, `BigDecimal` | ScalaCheck built-in | Yes (built-in rule) | Parity |
 | Case classes | scalacheck-shapeless: yes; manual: tedious | Yes | Parity |
@@ -1089,7 +1091,7 @@ Because no upstream library does derivation against sconfig today, this module i
 
 | Behaviour | Description |
 |---|---|
-| `private val` constructor fields | Written and read, as PureConfig (fixed: the writer used to leave them out) |
+| `private val` constructor fields | Written when the writer is derived in the class or its companion object; elsewhere a compile error naming the field (0.4.1 read it with `productElement`); read anywhere |
 | Failure accumulation | Every failing field of a case class is reported, then each unknown key of a strict one; every failing item of a collection, and every failing key and value of a map (each under its key) |
 | Missing keys | `KeyNotFound` at the object that lacks the key, with upstream's candidate keys (`KeyNotFound.forKeys`); readers of missing keys (`Option` fields, `ReadsMissingKeys` readers) read the missing key instead (an `Option` reads it as `None`) |
 | Failure paths | A missing key at the object, any other failure at the offending value (`path` lists keys / list indices from the value the reader was called with — sconfig readers read a `ConfigValue`, not a cursor) |
@@ -1467,7 +1469,7 @@ arrays (`prefixItems`) and `Option[Option[A]]` as an ADT — see the Tapir Schem
 | Option encoding | Buggy (documented) | Works | Improvement |
 | Recursive types | No: `derives` / a `given` for a recursive type never finishes initializing (the derived encoder summons its fields' instances, i.e. itself, in its constructor) | Yes | Improvement |
 | Value classes | No: not derivable (no `Mirror` for a value class) | Automatic unwrapping | Improvement |
-| `private val` constructor fields | Written and read | Written (read by position) and read | Parity |
+| `private val` constructor fields | Written and read wherever derived | Written when the encoder is derived in the class or its companion object; elsewhere a compile error naming the field (0.4.1 read it with `productElement`); read anywhere | Difference |
 | Collections, `Option`s and maps of derived types | Through the element's `given` instance | Derived in place; same nodes and same failures (`Could't construct scala.collection.immutable.List from ...`, also for a null) | Parity |
 | Map keys | Any type with an instance (`forMap[K, V]` uses the ordinary `YamlDecoder[K]` / `YamlEncoder[K]`); `String` keys reject a null and non-scalars, and are written with non-printable characters escaped; numbers read as `YamlDecoder.forInt` etc. read them | Key codecs `YamlKeyDecoder` / `YamlKeyEncoder` (user-provided, built in for `String`, `Char`, `Boolean`, numbers, `BigInt`, `BigDecimal`, `UUID`, derived for enums of case objects by name and value types with validation); the same scalars, nulls, escaping and number parsing (and failures) as scala-yaml; complex keys without a key codec use their `YamlDecoder` / `YamlEncoder` | Difference (see below) / Improvement |
 | `Char` fields | Encoder only | Encoder and decoder | Improvement |
@@ -1580,7 +1582,7 @@ flow style `[]` / `{}`, which the opt-in `withEmptyCollectionsAsFlow` makes `toY
 
 | Type | Support |
 |---|---|
-| Case classes with `private val` constructor fields | Written and read (fixed: the encoder used to leave them out) |
+| Case classes with `private val` constructor fields | Written when the encoder is derived in the class or its companion object; elsewhere a compile error naming the field (0.4.1 read it with `productElement`); read anywhere |
 | Primitives (`Int`, `Long`, `Double`, `Float`, `Boolean`, `Byte`, `Short`, `Char`) | Yes (text representation, surrounding whitespace ignored; a `Char` is kept exactly) |
 | `String` | Yes (whitespace kept exactly; an empty element or attribute value is `""`) |
 | `BigDecimal`, `BigInt` | Yes (text representation, surrounding whitespace ignored) |
@@ -1617,8 +1619,9 @@ flow style `[]` / `{}`, which the opt-in `withEmptyCollectionsAsFlow` makes `toY
 
 **Original type class** — no replacement target. Provides configurable pretty-printing with indentation support for case classes, collections, maps, and primitives. Cross-compiled for Scala 2.13 + 3, JVM + JS + Native.
 
-`private val` constructor fields are rendered like the other fields, as by a case class's `toString` (fixed: they
-used to be left out).
+`private val` constructor fields are rendered like the other fields, as by a case class's `toString`, when the instance
+is derived in the class or its companion object; elsewhere they are a compile error naming the field (0.4.1 read them
+with `productElement`).
 
 ### Annotations
 

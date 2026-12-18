@@ -22,6 +22,7 @@ trait MonoidKMacrosImpl
     val MonoidKFType: Type[cats.MonoidK[F]] = Type.CtorK1.of[cats.MonoidK].apply[F](using FCtor0)
     val macroName = "MonoidK.derived"
     enforceDerivationPolicyOrAbort(MonoidKFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
 
     implicit val FCtor: Type.Ctor1[F] = FCtor0
     implicit val MonoidKFT: Type[cats.MonoidK[F]] = MonoidKFType

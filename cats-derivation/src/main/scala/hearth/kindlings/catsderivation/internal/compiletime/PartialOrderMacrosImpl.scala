@@ -12,7 +12,11 @@ import hearth.kindlings.catsderivation.LogDerivation
   * order, e.g. a `Set`, is supported) lexicographically - the first result other than `0.0` (including `NaN`) wins -
   * and values of different subtypes of a sealed trait are incomparable (`NaN`).
   */
-trait PartialOrderMacrosImpl extends StrictDerivationSupport with InstanceScopeSupport with CatsDerivationTimeout {
+trait PartialOrderMacrosImpl
+    extends StrictDerivationSupport
+    with InstanceScopeSupport
+    with CatsDerivationTimeout
+    with rules.PartialOrderCollectionRuleImpl {
   this: MacroCommons & StdExtensions =>
 
   @scala.annotation.nowarn("msg=is never used")
@@ -97,6 +101,7 @@ trait PartialOrderMacrosImpl extends StrictDerivationSupport with InstanceScopeS
         PartialOrderUseImplicitRule,
         PartialOrderDerivationPolicyRule,
         PartialOrderValueTypeRule,
+        PartialOrderCollectionRule,
         PartialOrderSingletonRule,
         PartialOrderCaseClassRule,
         PartialOrderEnumRule

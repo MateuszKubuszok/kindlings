@@ -23,6 +23,7 @@ trait ContravariantMacrosImpl extends CatsDerivationTimeout with CatsDerivationE
     val ContravariantFType: Type[cats.Contravariant[F]] = Type.CtorK1.of[cats.Contravariant].apply[F](using FCtor0)
     val macroName = "Contravariant.derived"
     enforceDerivationPolicyOrAbort(ContravariantFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
 
     implicit val FCtor: Type.Ctor1[F] = FCtor0
     implicit val ContravariantFT: Type[cats.Contravariant[F]] = ContravariantFType

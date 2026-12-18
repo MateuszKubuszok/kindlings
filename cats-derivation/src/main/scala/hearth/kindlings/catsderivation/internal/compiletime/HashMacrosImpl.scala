@@ -39,6 +39,7 @@ trait HashMacrosImpl
     with rules.HashUseCachedRuleImpl
     with rules.HashUseImplicitRuleImpl
     with rules.HashBuiltInRuleImpl
+    with rules.HashCollectionRuleImpl
     with rules.HashSingletonRuleImpl
     with rules.HashCaseClassRuleImpl
     with rules.HashEnumRuleImpl
@@ -216,6 +217,7 @@ trait HashMacrosImpl
         HashUseImplicitRule,
         HashDerivationPolicyRule,
         HashBuiltInRule,
+        HashCollectionRule,
         HashSingletonRule,
         HashCaseClassRule,
         HashEnumRule

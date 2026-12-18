@@ -15,6 +15,7 @@ trait OrderMacrosImpl
     with rules.OrderUseImplicitRuleImpl
     with rules.OrderBuiltInRuleImpl
     with rules.OrderValueTypeRuleImpl
+    with rules.OrderCollectionRuleImpl
     with rules.OrderSingletonRuleImpl
     with rules.OrderCaseClassRuleImpl
     with rules.OrderEnumRuleImpl
@@ -106,6 +107,7 @@ trait OrderMacrosImpl
         OrderDerivationPolicyRule,
         OrderBuiltInRule,
         OrderValueTypeRule,
+        OrderCollectionRule,
         OrderSingletonRule,
         OrderCaseClassRule,
         OrderEnumRule

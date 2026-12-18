@@ -192,14 +192,28 @@ AccessMode.WRITE, AccessMode.EXECUTE)`). Scala 2.13 is not affected.
 
 ## Are `private val` constructor fields of a case class encoded, shown and compared?
 
-Yes, as by the upstream libraries: `case class C(a: Int, private val b: String, c: Boolean)` has `b` in its JSON (circe),
-HOCON (pureconfig, sconfig), YAML, XML and Avro records, in `Show`/`FastShowPretty` output, and in `Eq`/`Order`/`Hash`,
-`Semigroup`/`Monoid`, `Functor`/`Traverse` & co., `Diff`, `Cogen` and `Shrink`; the field has no accessor, so the
-generated code reads it with `productElement`. The exceptions are jsoniter-derivation and ubjson-derivation, which
-follow jsoniter-scala: such a parameter is a compile-time error (`'b' parameter of 'C' should be defined as 'val' or
-'var' in the primary constructor.`). Up to Kindlings 0.4.0 several modules left these fields out (circe,
-pureconfig, sconfig, xml encoders, cats `Show`/`Eq`/`Order`/`Hash`, fast-show-pretty, diff) or failed to derive (cats
-`Semigroup`, `Monoid`, `Functor`, `Traverse`, ...).
+Only where your own code could read them. A derivation reads the fields accessible where it is expanded, so for
+`case class C(a: Int, private val b: String, c: Boolean)` derive the instance inside `C` or its companion object:
+
+```scala
+final case class C(a: Int, private val b: String, c: Boolean)
+object C {
+  implicit val encoder: io.circe.Encoder[C] = hearth.kindlings.circederivation.KindlingsEncoder.derived[C]
+}
+```
+
+There `b` is in its JSON (circe), HOCON (pureconfig, sconfig), YAML, XML and Avro records, in `Show`/`FastShowPretty`
+output, and in `Eq`/`Order`/`Hash`, `Semigroup`/`Monoid`, `Functor`/`Traverse` & co., `Diff`, `Cogen` and `Shrink`.
+Anywhere else the derivation fails with an error naming the field and where to derive instead: "the field `b` of C is
+private, so not accessible where the instance is derived, ... Derive the instance inside C or its companion object, or
+provide the instance yourself". A `protected` field is accessible in the class and its companion object too, and a
+`private[scope]` one anywhere inside `scope`. Decoders only call the constructor, so they derive anywhere the
+constructor is accessible. jsoniter-derivation and ubjson-derivation follow jsoniter-scala instead: such a parameter is
+always a compile-time error (`'b' parameter of 'C' should be defined as 'val' or 'var' in the primary constructor.`).
+
+This differs from the upstream libraries (circe-generic, avro4s, kittens, PureConfig, scala-yaml), which read such
+fields wherever they derive. Kindlings 0.4.1 did too, with `productElement`; a compile-time derivation never reads data
+around its visibility. Up to Kindlings 0.4.0 several modules silently left these fields out.
 
 ## Can a decoder bypass the smart constructor of a case class with a `private` constructor?
 

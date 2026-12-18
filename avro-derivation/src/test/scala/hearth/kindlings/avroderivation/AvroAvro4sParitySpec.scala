@@ -47,6 +47,11 @@ object PaParent {
 case class PaPrivate(id: Int, private val secret: String, tag: Option[String]) {
   def reveal: String = secret
 }
+object PaPrivate {
+  // derived in the companion object, where `secret` is accessible (elsewhere it is a compile error)
+  val encoder: AvroEncoder[PaPrivate] = AvroEncoder.derived[PaPrivate]
+}
+case class PaPrivateOutside(id: Int, private val secret: String)
 
 case class PaGeneric[T](t: T)
 object PaFirstNs { case class Arg(a: String) }
@@ -274,8 +279,8 @@ final class AvroAvro4sParitySpec extends MacroSuite {
 
   group("records") {
 
-    test("a private val field is encoded and decoded") {
-      implicit val encoder: AvroEncoder[PaPrivate] = AvroEncoder.derived[PaPrivate]
+    test("a private val field is encoded and decoded when the encoder is derived in the companion object") {
+      implicit val encoder: AvroEncoder[PaPrivate] = PaPrivate.encoder
       implicit val decoder: AvroDecoder[PaPrivate] = AvroDecoder.derived[PaPrivate]
       val record = encoder.encode(PaPrivate(1, "s3cret", Some("t"))).asInstanceOf[GenericRecord]
       record.get("id") ==> 1
@@ -284,6 +289,15 @@ final class AvroAvro4sParitySpec extends MacroSuite {
       val decoded = roundTrip(PaPrivate(1, "s3cret", Some("t")))
       decoded ==> PaPrivate(1, "s3cret", Some("t"))
       decoded.reveal ==> "s3cret"
+    }
+
+    test("a private val field is a compile error where it is not accessible") {
+      compileErrors(
+        "hearth.kindlings.avroderivation.AvroEncoder.derived[hearth.kindlings.avroderivation.PaPrivateOutside]"
+      ).check(
+        "the field `secret` of hearth.kindlings.avroderivation.PaPrivateOutside is private",
+        "Derive the instance inside hearth.kindlings.avroderivation.PaPrivateOutside or its companion object"
+      )
     }
 
     test("@transientField on an Option without a default decodes as None") {

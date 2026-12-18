@@ -251,6 +251,12 @@ A derivation must never quietly do something else than what the user's code says
   `Annotations.parse(ann).flatMap(_.argument[A]("name")).flatMap(_.valueOrDefault)` and fails on `Left`. Never read
   arguments by position (`Annotations.constructorArguments` / `decodedConstructorArguments`). Checked by
   `scripts/check-macro-conventions.sh`.
+- **Case fields only where they are accessible.** A rule that reads every field of a case class uses derivation-commons
+  `allCaseFieldValuesAt` (or checks `inaccessibleCaseFieldsReason` first): a field the code where the macro expands
+  cannot access (`private val`, `protected`, `private[scope]` outside of `scope`) fails the derivation with an error
+  naming it and saying where to derive instead (the class or its companion object, or inside `scope`). Never read it
+  around its visibility (`productElement`, `caseFieldValuesAt(..., Anywhere)`) and never leave it out (the encoder
+  and the decoder would disagree). Checked by `scripts/check-macro-conventions.sh`.
 
 ## Test file organization
 

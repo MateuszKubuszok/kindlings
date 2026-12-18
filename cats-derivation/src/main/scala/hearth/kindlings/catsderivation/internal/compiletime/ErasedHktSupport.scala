@@ -54,6 +54,7 @@ trait ErasedHktSupport
   private lazy val ErasedStringType: Type[String] = Type.of[String]
   private lazy val ErasedAnyType: Type[Any] = Type.of[Any]
   private lazy val ErasedArrayAnyType: Type[Array[Any]] = Type.of[Array[Any]]
+  private lazy val ErasedIterableOnceType: Type[IterableOnce[Any]] = Type.of[IterableOnce[Any]]
   private lazy val ErasedRegistryType
       : Type[hearth.kindlings.catsderivation.internal.runtime.HktGenericRuntime.Registry] =
     Type.of[hearth.kindlings.catsderivation.internal.runtime.HktGenericRuntime.Registry]
@@ -625,7 +626,13 @@ trait ErasedHktSupport
     }
 
     /** The instance of a case class or of a sealed trait, from the instances of its fields / subtypes. */
-    private def generic(tc: ErasedTC, lam: Lam): Either[List[String], Plan] = {
+    private def generic(tc: ErasedTC, lam: Lam): Either[List[String], Plan] =
+      // A collection without the instance is not derived as the `::`/`Nil` hierarchy: `::` has a `private[scala]` field,
+      // which a derivation never reads (and e.g. `Reducible[List]` does not exist).
+      if (lam.any <:< ErasedIterableOnceType) Left(List(s"${lam.show} is a collection, and has no ${tc.name}"))
+      else genericParts(tc, lam)
+
+    private def genericParts(tc: ErasedTC, lam: Lam): Either[List[String], Plan] = {
       val id = nextId
       nextId += 1
       inProgress = (tc, lam, id) :: inProgress

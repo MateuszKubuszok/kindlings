@@ -30,7 +30,7 @@ object AvroParityInstances {
   val namespacedDecoder: AvroDecoder[PaNamespaced] = AvroDecoder.derived[PaNamespaced]
   val fixedEncoder: AvroEncoder[PaFixedValues] = AvroEncoder.derived[PaFixedValues]
   val fixedDecoder: AvroDecoder[PaFixedValues] = AvroDecoder.derived[PaFixedValues]
-  val privateEncoder: AvroEncoder[PaPrivate] = AvroEncoder.derived[PaPrivate]
+  val privateEncoder: AvroEncoder[PaPrivate] = PaPrivate.encoder
   val privateDecoder: AvroDecoder[PaPrivate] = AvroDecoder.derived[PaPrivate]
 }
 

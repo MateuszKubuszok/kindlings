@@ -17,6 +17,11 @@ final case class ParityValueKeys(byKey: Map[ParityKey, ParityItem])
 final case class ParityPrivate(name: String, private val secret: Int, flag: Boolean) {
   def reveal: Int = secret
 }
+object ParityPrivate {
+  // derived in the companion object, where `secret` is accessible (elsewhere it is a compile error)
+  val encoder: org.virtuslab.yaml.YamlEncoder[ParityPrivate] = KindlingsYamlEncoder.derived[ParityPrivate]
+}
+final case class ParityPrivateOutside(name: String, private val secret: Int)
 object ParityCounter {
   var evaluated = 0
   def next(): String = { evaluated += 1; s"default-$evaluated" }
@@ -124,11 +129,20 @@ final class ScalaYamlParitySpec extends MacroSuite {
 
   group("case classes") {
 
-    test("private constructor fields are written (by position) and read back") {
+    test("private constructor fields are written and read back when derived in the companion object") {
       val value = ParityPrivate("n", 7, flag = true)
-      val node = KindlingsYamlEncoder.encode[ParityPrivate](value)
+      val node = ParityPrivate.encoder.asNode(value)
       node ==> mappingOf(str("name") -> str("n"), str("secret") -> str("7"), str("flag") -> str("true"))
       KindlingsYamlDecoder.decode[ParityPrivate](node).map(_.reveal) ==> Right(7)
+    }
+
+    test("a private constructor field is a compile error where it is not accessible") {
+      compileErrors(
+        "hearth.kindlings.yamlderivation.KindlingsYamlEncoder.derived[hearth.kindlings.yamlderivation.ParityPrivateOutside]"
+      ).check(
+        "the field `secret` of hearth.kindlings.yamlderivation.ParityPrivateOutside is private",
+        "Derive the instance inside hearth.kindlings.yamlderivation.ParityPrivateOutside or its companion object"
+      )
     }
 
     test("a default value is evaluated only when its field is absent, and on every such decode") {

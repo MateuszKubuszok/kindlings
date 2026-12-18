@@ -18,6 +18,7 @@ trait BifoldableMacrosImpl extends CatsDerivationTimeout with CatsDerivationErro
       .asTyped[cats.Bifoldable[F]]
     val macroName = "Bifoldable.derived"
     enforceDerivationPolicyOrAbort(BifoldableFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort2(FCtor0)
 
     implicit val FCtor: Type.Ctor2[F] = FCtor0
     implicit val BifoldableFT: Type[cats.Bifoldable[F]] = BifoldableFType

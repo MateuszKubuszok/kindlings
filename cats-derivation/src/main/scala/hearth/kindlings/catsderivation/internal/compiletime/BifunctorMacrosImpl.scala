@@ -129,6 +129,7 @@ trait BifunctorMacrosImpl
       .asTyped[cats.Bifunctor[F]]
     val macroName = "Bifunctor.derived"
     enforceDerivationPolicyOrAbort(BifunctorFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort2(FCtor0)
 
     implicit val FCtor: Type.Ctor2[F] = FCtor0
     implicit val BifunctorFT: Type[cats.Bifunctor[F]] = BifunctorFType

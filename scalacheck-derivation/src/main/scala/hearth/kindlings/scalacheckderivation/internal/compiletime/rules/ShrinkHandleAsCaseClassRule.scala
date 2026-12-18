@@ -41,6 +41,12 @@ trait ShrinkHandleAsCaseClassRuleImpl { this: ShrinkMacrosImpl & MacroCommons & 
           return Log.error(err.message) >> MIO.fail(err)
         case None => // OK
       }
+      inaccessibleCaseFieldsReason(caseClass) match {
+        case Some(reason) =>
+          val err = new hearth.kindlings.derivation.compiletime.CaseFieldValuesSupport.InaccessibleCaseField(reason)
+          return Log.error(err.getMessage) >> MIO.fail(err)
+        case None => // OK
+      }
       val constructor = caseClass.primaryConstructor
       val fieldsList = constructor.totalParameters.flatten.toList
       implicit val ShrinkA: Type[Shrink[A]] = ShrinkTypes.Shrink[A]

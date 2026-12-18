@@ -22,6 +22,7 @@ trait SemigroupKMacrosImpl
     val SemigroupKFType: Type[cats.SemigroupK[F]] = Type.CtorK1.of[cats.SemigroupK].apply[F](using FCtor0)
     val macroName = "SemigroupK.derived"
     enforceDerivationPolicyOrAbort(SemigroupKFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
 
     implicit val FCtor: Type.Ctor1[F] = FCtor0
     implicit val SemigroupKFT: Type[cats.SemigroupK[F]] = SemigroupKFType

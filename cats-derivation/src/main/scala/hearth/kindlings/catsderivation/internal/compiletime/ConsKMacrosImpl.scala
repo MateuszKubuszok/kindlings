@@ -48,6 +48,7 @@ trait ConsKMacrosImpl extends CatsDerivationTimeout with CatsDerivationErrorSupp
     val ConsKFType: Type[alleycats.ConsK[F]] = Type.CtorK1.of[alleycats.ConsK].apply[F](using FCtor0)
     val macroName = "ConsK.derived"
     enforceDerivationPolicyOrAbort(ConsKFType.prettyPrint)
+    enforceAccessibleCaseFieldsOfOrAbort(FCtor0)
 
     implicit val FCtor: Type.Ctor1[F] = FCtor0
     implicit val ConsKFT: Type[alleycats.ConsK[F]] = ConsKFType

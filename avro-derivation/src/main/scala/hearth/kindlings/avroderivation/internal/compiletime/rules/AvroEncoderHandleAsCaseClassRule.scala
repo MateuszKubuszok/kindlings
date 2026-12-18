@@ -34,10 +34,6 @@ trait AvroEncoderHandleAsCaseClassRuleImpl {
     else if (Type[Field] =:= Type.of[String]) Some(Expr.quote(Expr.splice(value).asInstanceOf[Any]))
     else None
 
-  // in a method of its own: a path-dependent type (`param.tpe.Underlying`) cannot be referred to inside a quote
-  private def productElementAs[A: Type, Field: Type](value: Expr[A], index: Int): Expr[Field] =
-    Expr.quote(AvroDerivationUtils.productElement(Expr.splice(value), Expr.splice(Expr(index))).asInstanceOf[Field])
-
   object AvroEncoderHandleAsCaseClassRule extends EncoderDerivationRule("handle as case class when possible") {
 
     def apply[A: EncoderCtx]: MIO[Rule.Applicability[Expr[Any]]] =
@@ -65,29 +61,15 @@ trait AvroEncoderHandleAsCaseClassRuleImpl {
 
       implicit val avroNamespaceT: Type[avroNamespace] = SfTypes.AvroNamespace
 
-      val accessibleFields = caseClass.caseFieldValuesAt(ectx.value)
+      val accessibleFields = allCaseFieldValuesAt(caseClass, ectx.value)
 
       // Singletons (case objects, parameterless enum cases) have no primary constructor.
       // Only access primaryConstructor when there are actual fields to process.
       val isSingleton = accessibleFields.isEmpty && SingletonValue.unapply(Type[A]).isDefined
-      val constructorParams: List[(String, Parameter)] =
-        if (isSingleton) Nil else caseClass.primaryConstructor.totalParameters.headOption.toList.flatten
       val paramsByName: Map[String, Parameter] =
         if (isSingleton) Map.empty else caseClass.primaryConstructor.totalParameters.flatten.toMap
 
-      // Fields without an accessor (`private val`) are still part of the record (as with avro4s): they are read
-      // through `Product`, by position.
-      val allFields: List[(String, Expr_??)] =
-        if (constructorParams.forall { case (name, _) => accessibleFields.contains(name) }) accessibleFields.toList
-        else
-          constructorParams.zipWithIndex.map { case ((name, param), index) =>
-            accessibleFields.get(name) match {
-              case Some(fieldValue) => name -> fieldValue
-              case None             =>
-                import param.tpe.Underlying as Field
-                name -> productElementAs[A, Field](ectx.value, index).as_??
-            }
-          }
+      val allFields: List[(String, Expr_??)] = accessibleFields.toList
 
       // Validate: @transientField on fields without defaults is a compile error
       paramsByName.collectFirst {

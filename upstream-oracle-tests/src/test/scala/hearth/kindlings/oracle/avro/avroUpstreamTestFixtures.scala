@@ -464,6 +464,12 @@ case class AuNoDefaultTest(@AvroNoDefault @avroNoDefault a: String = "foowoo")
 
 // --- github/GithubIssue12: private vals ---
 case class AuSalesRecord(saleId: Int, private val createDateStr: String, tML: Option[String])
+object AuSalesRecord {
+  // Kindlings derives a private field only where it is accessible (here, in the companion object); avro4s reads it
+  // wherever it derives. Documented in feature-parity.md (avro-derivation).
+  implicit val kindlingsEncoder: hearth.kindlings.avroderivation.AvroEncoder[AuSalesRecord] =
+    hearth.kindlings.avroderivation.AvroEncoder.derived[AuSalesRecord]
+}
 
 // --- record/decoder/SchemaEvolutionTest, github/GithubIssue110, record/FromRecordTest ---
 case class AuP1(name: String, age: Int = 18)
