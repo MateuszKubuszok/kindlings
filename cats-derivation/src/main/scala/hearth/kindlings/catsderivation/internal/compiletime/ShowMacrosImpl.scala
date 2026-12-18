@@ -8,6 +8,7 @@ import hearth.kindlings.catsderivation.LogDerivation
 
 trait ShowMacrosImpl
     extends AnnotationSupport
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with StrictDerivationSupport
     with rules.ShowDerivationPolicyRuleImpl
     with rules.ShowUseCachedRuleImpl

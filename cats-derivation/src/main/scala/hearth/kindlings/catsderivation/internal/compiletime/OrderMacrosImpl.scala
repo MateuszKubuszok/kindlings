@@ -9,6 +9,7 @@ import hearth.kindlings.catsderivation.LogDerivation
 /** Order derivation: lexicographic comparison of case class fields, ordinal comparison for enums. */
 trait OrderMacrosImpl
     extends StrictDerivationSupport
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with rules.OrderDerivationPolicyRuleImpl
     with rules.OrderUseCachedRuleImpl
     with rules.OrderUseImplicitRuleImpl

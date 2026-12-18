@@ -8,6 +8,7 @@ import hearth.kindlings.fastshowpretty.{FastShowPretty, RenderConfig}
 
 trait FastShowPrettyMacrosImpl
     extends hearth.kindlings.derivation.compiletime.DerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with hearth.kindlings.derivation.compiletime.DerivationPolicy
     with AnnotationSupport
     with rules.FastShowPrettyUseCachedDefWhenAvailableRuleImpl

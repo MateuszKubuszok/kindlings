@@ -10,6 +10,7 @@ import org.ekrich.config.ConfigValue
 
 trait WriterMacrosImpl
     extends SconfigDerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with SconfigDerivationPolicy
     with rules.WriterUseCachedDefWhenAvailableRuleImpl
     with rules.WriterUseImplicitWhenAvailableRuleImpl

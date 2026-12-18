@@ -12,6 +12,7 @@ import org.virtuslab.yaml.{ConstructError, Node, YamlDecoder, YamlError}
 
 trait DecoderMacrosImpl
     extends YamlDerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with SubtypeNamesSupport
     with YamlDerivationPolicy
     with hearth.kindlings.derivation.compiletime.MethodFolds

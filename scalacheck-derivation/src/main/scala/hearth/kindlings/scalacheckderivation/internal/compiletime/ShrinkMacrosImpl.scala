@@ -8,6 +8,7 @@ import org.scalacheck.Shrink
 
 trait ShrinkMacrosImpl
     extends hearth.kindlings.derivation.compiletime.DerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with ScalacheckDerivationPolicy
     with hearth.kindlings.derivation.compiletime.MethodFolds
     with ScalacheckCollectionSupport

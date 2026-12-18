@@ -6,6 +6,7 @@ import hearth.std.*
 
 trait GroupMacrosImpl
     extends SemigroupMacrosImpl
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with StrictDerivationSupport
     with rules.GroupDerivationPolicyRuleImpl
     with rules.GroupUseCachedRuleImpl

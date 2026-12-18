@@ -30,7 +30,7 @@ trait ArbitraryUseImplicitRuleImpl { this: ArbitraryMacrosImpl & MacroCommons & 
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
         // Summon implicit and ignore the `derived` method to prevent infinite recursion
-        ArbitraryTypes.Arbitrary[A].summonExprIgnoring(ignoredImplicits*).toEither match {
+        summonUserInstanceOrFail(ArbitraryTypes.Arbitrary[A], ignoredImplicits).flatMap {
           case Right(implicitArbitrary) =>
             Log.info(s"Found implicit Arbitrary[${Type[A].prettyPrint}]") >>
               MIO.pure(Rule.matched(Expr.quote {

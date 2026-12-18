@@ -16,7 +16,7 @@ trait HashUseImplicitRuleImpl {
       if (hctx.derivedType.exists(_.Underlying =:= Type[A]))
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
-        HashTypes.Hash[A].summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(HashTypes.Hash[A], Nil).flatMap {
           case Right(instanceExpr) =>
             hctx.cache.buildCachedWith(
               "cached-hash-instance",

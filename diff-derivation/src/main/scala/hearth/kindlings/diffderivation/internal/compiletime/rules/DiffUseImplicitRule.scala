@@ -18,7 +18,7 @@ trait DiffUseImplicitRuleImpl { this: DiffMacrosImpl & MacroCommons & StdExtensi
       if (dctx.derivedType.exists(_.Underlying =:= Type[A]))
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
-        DiffA.summonExprIgnoring(ignoredImplicits*).toEither match {
+        summonUserInstanceOrFail(DiffA, ignoredImplicits).flatMap {
           case Right(instanceExpr) =>
             val expr = instanceExpr.asInstanceOf[Expr[Diff[A]]]
             dctx.cache.buildCachedWith(

@@ -17,6 +17,7 @@ import pureconfig.ConfigWriter
 
 trait WriterMacrosImpl
     extends PureconfigDerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with PureconfigDerivationPolicy
     with rules.WriterUseCachedDefWhenAvailableRuleImpl
     with rules.WriterUseImplicitWhenAvailableRuleImpl

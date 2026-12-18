@@ -40,7 +40,7 @@ trait DecoderUseImplicitWhenAvailableRuleImpl {
             Rule.yielded(s"The type ${Type[A].prettyPrint} is the type being derived, skipping implicit search")
           )
         else
-          DTypes.YamlDecoder[A].summonExprIgnoring(ignoredImplicitsAndScalaYamlMaps*).toEither match {
+          summonUserInstanceOrFail(DTypes.YamlDecoder[A], ignoredImplicitsAndScalaYamlMaps).flatMap {
             case Right(instanceExpr) => cacheAndUse[A](instanceExpr)
             case Left(reason)        => yieldUnsupported[A](reason)
           }

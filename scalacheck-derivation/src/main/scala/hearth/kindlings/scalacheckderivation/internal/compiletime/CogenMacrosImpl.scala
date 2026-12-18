@@ -8,6 +8,7 @@ import org.scalacheck.Cogen
 
 trait CogenMacrosImpl
     extends hearth.kindlings.derivation.compiletime.DerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with ScalacheckDerivationPolicy
     with ScalacheckCollectionSupport
     with ScalacheckFunctionSupport

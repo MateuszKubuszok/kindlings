@@ -15,7 +15,7 @@ trait MonoidUseImplicitRuleImpl {
       if (moidctx.derivedType.exists(_.Underlying =:= Type[A]))
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
-        MonoidTypes.Monoid[A].summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(MonoidTypes.Monoid[A], Nil).flatMap {
           case Right(instanceExpr) =>
             moidctx.cache.buildCachedWith(
               "cached-monoid-instance",

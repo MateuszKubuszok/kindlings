@@ -15,7 +15,7 @@ trait GroupUseImplicitRuleImpl {
       if (gctx.derivedType.exists(_.Underlying =:= Type[A]))
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
-        GroupTypes.Group[A].summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(GroupTypes.Group[A], Nil).flatMap {
           case Right(instanceExpr) =>
             gctx.cache.buildCachedWith(
               "cached-group-instance",

@@ -19,7 +19,7 @@ trait ShowPrettyUseImplicitRuleImpl {
         else {
           implicit val ShowPrettyA: Type[hearth.kindlings.catsderivation.ShowPretty[A]] =
             ShowPrettyTypes.ShowPretty[A]
-          ShowPrettyTypes.ShowPretty[A].summonExprIgnoring().toEither match {
+          summonUserInstanceOrFail(ShowPrettyTypes.ShowPretty[A], Nil).flatMap {
             case Right(instanceExpr) =>
               Log.info(s"Found implicit ShowPretty[${Type[A].prettyPrint}]") >>
                 sctx.cache.buildCachedWith(
@@ -28,7 +28,7 @@ trait ShowPrettyUseImplicitRuleImpl {
                 )(_ => instanceExpr.upcast[cats.Show[A]]) >>
                 ShowPrettyUseCachedRule[A]
             case Left(_) =>
-              ShowTypes.Show[A].summonExprIgnoring().toEither match {
+              summonUserInstanceOrFail(ShowTypes.Show[A], Nil).flatMap {
                 case Right(instanceExpr) =>
                   Log.info(s"Found implicit Show[${Type[A].prettyPrint}] (fallback)") >>
                     sctx.cache.buildCachedWith(

@@ -14,7 +14,7 @@ trait ContravariantKUseImplicitRuleImpl {
       if (ckctx.derivedType.exists(_.Underlying =:= CKAlgType))
         MIO.pure(Rule.yielded(s"${CKAlgType.prettyPrint} is the self-type"))
       else
-        ckctx.contravariantKAlgType.summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(ckctx.contravariantKAlgType, Nil).flatMap {
           case Right(instanceExpr) =>
             ckctx.cache
               .buildCachedWith(

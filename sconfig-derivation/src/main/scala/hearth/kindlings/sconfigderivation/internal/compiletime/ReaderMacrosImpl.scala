@@ -18,6 +18,7 @@ import org.ekrich.config.{ConfigList, ConfigObject, ConfigValue}
 
 trait ReaderMacrosImpl
     extends SconfigDerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with SconfigDerivationPolicy
     with hearth.kindlings.derivation.compiletime.MethodFolds
     with hearth.kindlings.derivation.compiletime.FlatFieldsConstruct

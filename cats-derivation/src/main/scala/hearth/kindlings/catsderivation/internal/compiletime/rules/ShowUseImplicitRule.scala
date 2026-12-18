@@ -16,7 +16,7 @@ trait ShowUseImplicitRuleImpl {
         if (sctx.derivedType.exists(_.Underlying =:= Type[A]))
           MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type, skipping"))
         else
-          ShowTypes.Show[A].summonExprIgnoring().toEither match {
+          summonUserInstanceOrFail(ShowTypes.Show[A], Nil).flatMap {
             case Right(instanceExpr) =>
               Log.info(s"Found implicit Show[${Type[A].prettyPrint}]: ${instanceExpr.prettyPrint}") >>
                 sctx.cache.buildCachedWith(

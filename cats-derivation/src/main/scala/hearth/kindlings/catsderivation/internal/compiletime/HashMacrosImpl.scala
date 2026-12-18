@@ -33,6 +33,7 @@ import hearth.std.*
   */
 trait HashMacrosImpl
     extends EqMacrosImpl
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with StrictDerivationSupport
     with rules.HashDerivationPolicyRuleImpl
     with rules.HashUseCachedRuleImpl

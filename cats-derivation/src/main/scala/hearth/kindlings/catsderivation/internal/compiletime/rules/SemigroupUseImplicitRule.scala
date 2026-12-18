@@ -15,7 +15,7 @@ trait SemigroupUseImplicitRuleImpl {
       if (sgctx.derivedType.exists(_.Underlying =:= Type[A]))
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
-        SemigroupTypes.Semigroup[A].summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(SemigroupTypes.Semigroup[A], Nil).flatMap {
           case Right(instanceExpr) =>
             sgctx.cache.buildCachedWith(
               "cached-semigroup-instance",

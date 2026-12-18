@@ -6,6 +6,7 @@ import hearth.std.*
 
 trait SemigroupalKMacrosImpl
     extends rules.SemigroupalKUseCachedRuleImpl
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with rules.SemigroupalKUseImplicitRuleImpl
     with rules.SemigroupalKCaseClassRuleImpl
     with rules.SemigroupalKTraitRuleImpl

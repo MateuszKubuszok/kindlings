@@ -28,7 +28,7 @@ trait AvroEncoderUseImplicitWhenAvailableRuleImpl {
             Rule.yielded(s"The type ${Type[A].prettyPrint} is the type being derived, skipping implicit search")
           )
         else
-          EncTypes.AvroEncoder[A].summonExprIgnoring(ignoredImplicits*).toEither match {
+          summonUserInstanceOrFail(EncTypes.AvroEncoder[A], ignoredImplicits).flatMap {
             case Right(instanceExpr) =>
               // a lazy val of the instance: resolved once, not on every encoded value
               Log.info(s"Found implicit encoder ${instanceExpr.prettyPrint}, caching it in the instance") >>

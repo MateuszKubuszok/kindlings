@@ -35,7 +35,7 @@ trait ShrinkUseImplicitRuleImpl { this: ShrinkMacrosImpl & MacroCommons & StdExt
       if (shrinkctx.derivedType.exists(_.Underlying =:= Type[A]))
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
-        ShrinkTypes.Shrink[A].summonExprIgnoring(ignoredImplicits*).toEither match {
+        summonUserInstanceOrFail(ShrinkTypes.Shrink[A], ignoredImplicits).flatMap {
           case Right(implicitShrink) =>
             Log.info(s"Found implicit Shrink[${Type[A].prettyPrint}]") >>
               MIO.pure(Rule.matched(implicitShrink))

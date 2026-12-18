@@ -8,6 +8,7 @@ import org.scalacheck.{Arbitrary, Gen}
 
 trait ArbitraryMacrosImpl
     extends hearth.kindlings.derivation.compiletime.DerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with ScalacheckDerivationPolicy
     with hearth.kindlings.derivation.compiletime.MethodFolds
     with ScalacheckCollectionSupport

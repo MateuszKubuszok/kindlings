@@ -28,7 +28,7 @@ trait CogenUseImplicitRuleImpl { this: CogenMacrosImpl & MacroCommons & StdExten
       if (cogenctx.derivedType.exists(_.Underlying =:= Type[A]))
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
-        CogenTypes.Cogen[A].summonExprIgnoring(ignoredImplicits*).toEither match {
+        summonUserInstanceOrFail(CogenTypes.Cogen[A], ignoredImplicits).flatMap {
           case Right(implicitCogen) =>
             Log.info(s"Found implicit Cogen[${Type[A].prettyPrint}]") >>
               MIO.pure(Rule.matched(implicitCogen))

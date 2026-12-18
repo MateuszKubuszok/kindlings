@@ -19,6 +19,7 @@ import pureconfig.error.ConfigReaderFailures
 
 trait ReaderMacrosImpl
     extends PureconfigDerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with PureconfigDerivationPolicy
     with hearth.kindlings.derivation.compiletime.MethodFolds
     with hearth.kindlings.derivation.compiletime.FlatFieldsConstruct

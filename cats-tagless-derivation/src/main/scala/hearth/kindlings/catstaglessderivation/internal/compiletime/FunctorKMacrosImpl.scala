@@ -6,6 +6,7 @@ import hearth.std.*
 
 trait FunctorKMacrosImpl
     extends rules.FunctorKUseCachedRuleImpl
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with rules.FunctorKUseImplicitRuleImpl
     with rules.FunctorKCaseClassRuleImpl
     with rules.FunctorKTraitRuleImpl

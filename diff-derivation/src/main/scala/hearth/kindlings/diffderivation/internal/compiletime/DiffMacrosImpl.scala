@@ -8,6 +8,7 @@ import hearth.kindlings.diffderivation.internal.runtime.*
 
 trait DiffMacrosImpl
     extends hearth.kindlings.derivation.compiletime.DerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with hearth.kindlings.derivation.compiletime.LoadStandardExtensionsOnce
     with DiffDerivationPolicy
     with rules.DiffUseCachedRuleImpl

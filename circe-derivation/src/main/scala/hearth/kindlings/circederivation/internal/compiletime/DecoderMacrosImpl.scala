@@ -1173,6 +1173,8 @@ trait DecoderMacrosImpl
               Log.info(s"Found implicit Decoder[${Type[Field].prettyPrint}]") >> MIO.pure(decoderExpr)
             case UserInstanceSearch.Crashed(reason) =>
               failOnCrashedUserInstance[Decoder[Field], Expr[Decoder[Field]]](reason)
+            case UserInstanceSearch.Ambiguous(reason) =>
+              failOnAmbiguousUserInstance[Decoder[Field], Expr[Decoder[Field]]](reason)
             case UserInstanceSearch.NotFound(_) =>
               completeUserDecoder[Field](ctx).flatMap {
                 case Some(decoderExpr) => MIO.pure(decoderExpr)

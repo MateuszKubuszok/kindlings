@@ -8,6 +8,7 @@ import hearth.kindlings.catstaglessderivation.LogDerivation
 
 trait InvariantKMacrosImpl
     extends rules.InvariantKUseCachedRuleImpl
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with rules.InvariantKUseImplicitRuleImpl
     with rules.InvariantKCaseClassRuleImpl
     with rules.InvariantKTraitRuleImpl

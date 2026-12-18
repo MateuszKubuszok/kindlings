@@ -8,6 +8,7 @@ import hearth.kindlings.catsderivation.LogDerivation
 
 trait EqMacrosImpl
     extends StrictDerivationSupport
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with rules.EqDerivationPolicyRuleImpl
     with rules.EqUseCachedRuleImpl
     with rules.EqUseImplicitRuleImpl

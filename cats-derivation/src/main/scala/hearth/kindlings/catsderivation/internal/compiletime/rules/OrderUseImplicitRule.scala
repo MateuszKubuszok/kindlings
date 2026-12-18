@@ -14,7 +14,7 @@ trait OrderUseImplicitRuleImpl {
       if (octx.derivedType.exists(_.Underlying =:= Type[A]))
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
-        OrderTypes.Order[A].summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(OrderTypes.Order[A], Nil).flatMap {
           case Right(instanceExpr) =>
             octx.cache.buildCachedWith(
               "cached-order-instance",

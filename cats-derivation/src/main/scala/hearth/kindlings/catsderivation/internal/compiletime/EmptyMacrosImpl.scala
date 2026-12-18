@@ -9,6 +9,7 @@ import hearth.kindlings.catsderivation.LogDerivation
 /** Empty derivation: product (all fields: Empty) and coproduct (exactly one variant: Empty). */
 trait EmptyMacrosImpl
     extends StrictDerivationSupport
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with rules.EmptyDerivationPolicyRuleImpl
     with rules.EmptyUseCachedRuleImpl
     with rules.EmptyUseImplicitRuleImpl

@@ -27,10 +27,12 @@ trait EncoderUseImplicitWhenAvailableRuleImpl {
                 }))
             case Left(reason) =>
               implicit val CodecA: Type[JsonValueCodec[A]] = CTypes.JsonValueCodec[A]
-              summonJsonValueCodecSearch[A].crashReason match {
-                case Some(crash) =>
+              summonJsonValueCodecSearch[A] match {
+                case UserInstanceSearch.Crashed(crash) =>
                   failOnCrashedUserInstance[JsonValueCodec[A], Rule.Applicability[Expr[Unit]]](crash)
-                case None =>
+                case UserInstanceSearch.Ambiguous(ambiguity) =>
+                  failOnAmbiguousUserInstance[JsonValueCodec[A], Rule.Applicability[Expr[Unit]]](ambiguity)
+                case _ =>
                   // a user's generic codec that needs codecs Kindlings derives (e.g. `JsonValueCodec[Page[Item]]`
                   // built from a derived codec of `Item`)
                   completeUserCodecForEncoder[A].map {

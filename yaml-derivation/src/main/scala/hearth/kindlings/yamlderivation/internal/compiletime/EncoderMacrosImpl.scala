@@ -11,6 +11,7 @@ import org.virtuslab.yaml.{Node, YamlEncoder}
 
 trait EncoderMacrosImpl
     extends YamlDerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with SubtypeNamesSupport
     with YamlDerivationPolicy
     with rules.EncoderUseCachedDefWhenAvailableRuleImpl

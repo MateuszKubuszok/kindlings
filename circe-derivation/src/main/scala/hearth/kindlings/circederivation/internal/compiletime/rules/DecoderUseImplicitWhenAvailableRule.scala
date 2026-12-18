@@ -38,6 +38,8 @@ trait DecoderUseImplicitWhenAvailableRuleImpl {
             case UserInstanceSearch.Found(instanceExpr) => cacheAndUse[A](instanceExpr)
             case UserInstanceSearch.Crashed(reason)     =>
               failOnCrashedUserInstance[Decoder[A], Rule.Applicability[Expr[Either[DecodingFailure, A]]]](reason)
+            case UserInstanceSearch.Ambiguous(reason) =>
+              failOnAmbiguousUserInstance[Decoder[A], Rule.Applicability[Expr[Either[DecodingFailure, A]]]](reason)
             case UserInstanceSearch.NotFound(reason) =>
               // a user's generic instance that needs instances Kindlings derives (e.g. `Decoder[Page[Item]]` built
               // from a derived `Decoder[Item]`): the completed instance is a lazy val of the derived instance

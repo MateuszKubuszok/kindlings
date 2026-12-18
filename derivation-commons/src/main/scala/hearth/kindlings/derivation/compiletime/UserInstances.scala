@@ -22,9 +22,10 @@ trait UserInstances extends UserInstancesPlatform { this: MacroCommons & Derivat
 
     /** The instance, or why there is none (a crash is reported as "no instance": use [[crashReason]] to fail on it). */
     final def toEither: Either[String, Expr[Inst]] = this match {
-      case UserInstanceSearch.Found(instance)  => Right(instance)
-      case UserInstanceSearch.NotFound(reason) => Left(reason)
-      case UserInstanceSearch.Crashed(reason)  => Left(reason)
+      case UserInstanceSearch.Found(instance)   => Right(instance)
+      case UserInstanceSearch.NotFound(reason)  => Left(reason)
+      case UserInstanceSearch.Crashed(reason)   => Left(reason)
+      case UserInstanceSearch.Ambiguous(reason) => Left(reason)
     }
 
     final def crashReason: Option[String] = this match {
@@ -38,6 +39,11 @@ trait UserInstances extends UserInstancesPlatform { this: MacroCommons & Derivat
 
     /** The search failed because the macro expansion of a candidate threw an exception. */
     final case class Crashed[Inst](reason: String) extends UserInstanceSearch[Inst]
+
+    /** More than one user-provided instance matches: none of them is used, and deriving the type instead would silently
+      * ignore all of them (kubuszok/kindlings#435).
+      */
+    final case class Ambiguous[Inst](reason: String) extends UserInstanceSearch[Inst]
   }
 
   /** Summons `Inst`, ignoring `ignored` (the module's own auto-derivation implicits). */
@@ -45,6 +51,8 @@ trait UserInstances extends UserInstancesPlatform { this: MacroCommons & Derivat
     val result = Type[Inst].summonExprIgnoring(ignored*)
     result.toEither match {
       case Right(instance) => UserInstanceSearch.Found(instance)
+      case Left(message) if result.fold(_ => false, _ => true, _ => false, _ => false) => // ambiguous
+        UserInstanceSearch.Ambiguous(result.reason.getOrElse(message))
       // On Scala 2 the reason is computed by repeating the search, and it never tells a crashed candidate (the silent
       // search reports it as found, and the compiler reports the exception where it is used): it is not asked for.
       case Left(message) if Environment.isScala3 && result.isCandidateMacroFailure =>
@@ -52,6 +60,29 @@ trait UserInstances extends UserInstancesPlatform { this: MacroCommons & Derivat
       case Left(message) => UserInstanceSearch.NotFound(message)
     }
   }
+
+  /** [[summonUserInstance]] for the rules which use a user-provided instance when there is one: the instance, or why
+    * there is none (`Left`, the type is then derived), failing the derivation when the search crashed or was ambiguous -
+    * deriving the type in either case would silently ignore the instances the user provided.
+    */
+  protected def summonUserInstanceOrFail[Inst](
+      instance: Type[Inst],
+      ignored: Seq[UntypedMethod]
+  ): MIO[Either[String, Expr[Inst]]] = {
+    implicit val Inst: Type[Inst] = instance
+    summonUserInstance[Inst](ignored) match {
+      case UserInstanceSearch.Found(instance)   => MIO.pure(Right(instance))
+      case UserInstanceSearch.NotFound(reason)  => MIO.pure(Left(reason))
+      case UserInstanceSearch.Crashed(reason)   => failOnCrashedUserInstance[Inst, Either[String, Expr[Inst]]](reason)
+      case UserInstanceSearch.Ambiguous(reason) =>
+        failOnAmbiguousUserInstance[Inst, Either[String, Expr[Inst]]](reason)
+    }
+  }
+
+  /** Fails the derivation of `Inst`: more than one user-provided instance matches it. */
+  protected def failOnAmbiguousUserInstance[Inst: Type, Out](reason: String): MIO[Out] =
+    Log.error(s"The implicit search for ${Type[Inst].prettyPrint} is ambiguous: $reason") >>
+      MIO.fail(new UserInstances.AmbiguousImplicitSearch(Type[Inst].prettyPrint, reason))
 
   /** Fails the derivation of `Inst`: a candidate implicit crashed while it was searched. */
   protected def failOnCrashedUserInstance[Inst: Type, Out](reason: String): MIO[Out] =
@@ -145,6 +176,15 @@ object UserInstances {
       extends RuntimeException(
         s"The implicit search for $typeName failed because the macro expansion of a candidate crashed " +
           s"(the type is not derived instead, as that could silently change the result): $reason"
+      )
+
+  /** Thrown (via `MIO.fail`) when more than one user-provided instance matches: deriving the type structurally instead
+    * would silently ignore all of them.
+    */
+  final class AmbiguousImplicitSearch(typeName: String, reason: String)
+      extends RuntimeException(
+        s"The implicit search for $typeName is ambiguous, so none of the instances in scope can be used (the type is " +
+          s"not derived instead, as that would silently ignore them). Leave a single instance in scope: $reason"
       )
 
   // Scala 3 and Scala 2 (Hearth's `SummoningResult.isCandidateMacroFailure` looks for the same texts)

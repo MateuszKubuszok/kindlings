@@ -14,7 +14,7 @@ trait FunctorKUseImplicitRuleImpl {
       if (fkctx.derivedType.exists(_.Underlying =:= FKAlgType))
         MIO.pure(Rule.yielded(s"${FKAlgType.prettyPrint} is the self-type"))
       else
-        fkctx.functorKAlgType.summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(fkctx.functorKAlgType, Nil).flatMap {
           case Right(instanceExpr) =>
             fkctx.cache
               .buildCachedWith(

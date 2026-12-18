@@ -6,6 +6,7 @@ import hearth.std.*
 
 trait ContravariantKMacrosImpl
     extends rules.ContravariantKUseCachedRuleImpl
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with rules.ContravariantKUseImplicitRuleImpl
     with rules.ContravariantKCaseClassRuleImpl
     with rules.ContravariantKTraitRuleImpl

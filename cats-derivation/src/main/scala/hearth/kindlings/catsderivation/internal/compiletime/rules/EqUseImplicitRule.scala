@@ -14,7 +14,7 @@ trait EqUseImplicitRuleImpl {
       if (eqctx.derivedType.exists(_.Underlying =:= Type[A]))
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
-        EqTypes.Eq[A].summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(EqTypes.Eq[A], Nil).flatMap {
           case Right(instanceExpr) =>
             eqctx.cache.buildCachedWith(
               "cached-eq-instance",

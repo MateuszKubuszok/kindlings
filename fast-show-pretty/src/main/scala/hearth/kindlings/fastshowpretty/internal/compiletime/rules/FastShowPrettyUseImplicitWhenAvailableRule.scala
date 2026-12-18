@@ -26,7 +26,7 @@ trait FastShowPrettyUseImplicitWhenAvailableRuleImpl { this: FastShowPrettyMacro
             Rule.yielded(s"The type ${Type[A].prettyPrint} is the type being derived, skipping implicit search")
           )
         else
-          Types.FastShowPretty[A].summonExprIgnoring(ignoredImplicits*).toEither match {
+          summonUserInstanceOrFail(Types.FastShowPretty[A], ignoredImplicits).flatMap {
             case Right(instanceExpr) => cacheImplicitAndUseIt[A](instanceExpr)
             case Left(reason)        => yieldUnsupportedType[A](reason)
           }

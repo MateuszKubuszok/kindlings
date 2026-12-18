@@ -6,6 +6,7 @@ import hearth.std.*
 
 trait ShowPrettyMacrosImpl
     extends ShowMacrosImpl
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with StrictDerivationSupport
     with rules.ShowPrettyUseCachedRuleImpl
     with rules.ShowPrettyUseImplicitRuleImpl

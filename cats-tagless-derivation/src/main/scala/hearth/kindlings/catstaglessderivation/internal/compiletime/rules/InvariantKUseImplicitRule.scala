@@ -14,7 +14,7 @@ trait InvariantKUseImplicitRuleImpl {
       if (ikctx.derivedType.exists(_.Underlying =:= IKAlgType))
         MIO.pure(Rule.yielded(s"${IKAlgType.prettyPrint} is the self-type"))
       else
-        ikctx.invariantKAlgType.summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(ikctx.invariantKAlgType, Nil).flatMap {
           case Right(instanceExpr) =>
             ikctx.cache
               .buildCachedWith(

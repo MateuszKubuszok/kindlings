@@ -10,6 +10,7 @@ import org.apache.avro.Schema
 
 trait EncoderMacrosImpl
     extends AvroDerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with AvroDerivationPolicy
     with rules.AvroEncoderUseCachedDefWhenAvailableRuleImpl
     with rules.AvroEncoderUseImplicitWhenAvailableRuleImpl

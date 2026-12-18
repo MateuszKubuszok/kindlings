@@ -31,7 +31,7 @@ trait WriterUseImplicitWhenAvailableRuleImpl {
             Rule.yielded(s"The type ${Type[A].prettyPrint} is the type being derived, skipping implicit search")
           )
         else
-          WTypes.ConfigWriter[A].summonExprIgnoring(ignoredImplicits*).toEither match {
+          summonUserInstanceOrFail(WTypes.ConfigWriter[A], ignoredImplicits).flatMap {
             case Right(instanceExpr) => cacheAndUse[A](instanceExpr)
             case Left(reason)        => yieldUnsupported[A](reason)
           }

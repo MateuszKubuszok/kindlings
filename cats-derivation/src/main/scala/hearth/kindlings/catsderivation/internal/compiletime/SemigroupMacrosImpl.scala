@@ -9,6 +9,7 @@ import hearth.kindlings.catsderivation.LogDerivation
 /** Semigroup derivation: combines case class fields pairwise using their Semigroup instances. */
 trait SemigroupMacrosImpl
     extends StrictDerivationSupport
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with rules.SemigroupDerivationPolicyRuleImpl
     with rules.SemigroupUseCachedRuleImpl
     with rules.SemigroupUseImplicitRuleImpl

@@ -21,7 +21,7 @@ trait SchemaUseImplicitWhenAvailableRuleImpl {
         } else {
           implicit val SchemaA: Type[Schema[A]] = TsTypes.TapirSchemaOf[A]
           implicit val KindlingsSchemaA: Type[KindlingsSchema[A]] = TsTypes.KindlingsSchemaOf[A]
-          Type[Schema[A]].summonExprIgnoring(ignoredImplicits*).toEither match {
+          summonUserInstanceOrFail(Type[Schema[A]], ignoredImplicits).flatMap {
             case Right(expr) =>
               Log.info(s"Using summoned implicit Schema for ${Type[A].prettyPrint}") >>
                 setCachedAndGet[A](sctx.cache, expr).map(Rule.matched)
@@ -30,7 +30,7 @@ trait SchemaUseImplicitWhenAvailableRuleImpl {
               // (e.g. the `using KindlingsSchema[A]` evidence that Scala 3 synthesizes for `derives KindlingsSchema` on
               // a generic type, or `implicit def box[A: KindlingsSchema]: KindlingsSchema[Box[A]]`) has to be looked for
               // separately. The auto-derivation (KindlingsSchema.derived) is still ignored.
-              Type[KindlingsSchema[A]].summonExprIgnoring(ignoredImplicits*).toEither match {
+              summonUserInstanceOrFail(Type[KindlingsSchema[A]], ignoredImplicits).flatMap {
                 case Right(kindlingsSchema) =>
                   Log.info(s"Using summoned implicit KindlingsSchema for ${Type[A].prettyPrint}") >>
                     setCachedAndGet[A](sctx.cache, Expr.quote(Expr.splice(kindlingsSchema).schema)).map(Rule.matched)

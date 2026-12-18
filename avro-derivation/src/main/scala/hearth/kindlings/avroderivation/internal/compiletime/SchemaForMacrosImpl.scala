@@ -29,6 +29,7 @@ import org.apache.avro.Schema
 
 trait SchemaForMacrosImpl
     extends AvroDerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with AvroDerivationPolicy
     with rules.AvroSchemaForUseCachedDefWhenAvailableRuleImpl
     with rules.AvroSchemaForCheckSelfRecordRuleImpl

@@ -16,7 +16,7 @@ trait EmptyUseImplicitRuleImpl {
       if (ectx.derivedType.exists(_.Underlying =:= Type[A]))
         MIO.pure(Rule.yielded(s"${Type[A].prettyPrint} is the self-type"))
       else
-        EmptyTypes.Empty[A].summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(EmptyTypes.Empty[A], Nil).flatMap {
           case Right(instanceExpr) =>
             ectx.cache.buildCachedWith(
               "cached-empty-instance",

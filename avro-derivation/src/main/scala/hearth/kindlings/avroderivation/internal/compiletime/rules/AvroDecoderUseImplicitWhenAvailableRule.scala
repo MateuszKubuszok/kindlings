@@ -32,7 +32,7 @@ trait AvroDecoderUseImplicitWhenAvailableRuleImpl {
             Rule.yielded(s"The type ${Type[A].prettyPrint} is the type being derived, skipping implicit search")
           )
         else
-          DecTypes.AvroDecoder[A].summonExprIgnoring(ignoredImplicits*).toEither match {
+          summonUserInstanceOrFail(DecTypes.AvroDecoder[A], ignoredImplicits).flatMap {
             case Right(instanceExpr) =>
               // a lazy val of the instance: resolved once, not on every decoded value
               Log.info(s"Found implicit decoder ${instanceExpr.prettyPrint}, caching it in the instance") >>

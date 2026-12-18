@@ -37,7 +37,7 @@ trait EncoderUseImplicitWhenAvailableRuleImpl {
             Rule.yielded(s"The type ${Type[A].prettyPrint} is the type being derived, skipping implicit search")
           )
         else
-          Types.XmlEncoder[A].summonExprIgnoring(ignoredImplicits*).toEither match {
+          summonUserInstanceOrFail(Types.XmlEncoder[A], ignoredImplicits).flatMap {
             case Right(instanceExpr) => cacheAndUse[A](instanceExpr)
             case Left(reason)        => yieldUnsupported[A](reason)
           }

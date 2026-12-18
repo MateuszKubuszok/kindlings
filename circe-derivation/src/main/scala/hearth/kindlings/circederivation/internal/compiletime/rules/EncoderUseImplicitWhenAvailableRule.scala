@@ -41,6 +41,8 @@ trait EncoderUseImplicitWhenAvailableRuleImpl {
             case UserInstanceSearch.Found(instanceExpr) => cacheAndUse[A](instanceExpr)
             case UserInstanceSearch.Crashed(reason)     =>
               failOnCrashedUserInstance[Encoder[A], Rule.Applicability[Expr[Json]]](reason)
+            case UserInstanceSearch.Ambiguous(reason) =>
+              failOnAmbiguousUserInstance[Encoder[A], Rule.Applicability[Expr[Json]]](reason)
             case UserInstanceSearch.NotFound(reason) =>
               // a user's generic instance that needs instances Kindlings derives (e.g. `Encoder[Page[Item]]` built
               // from a derived `Encoder[Item]`)

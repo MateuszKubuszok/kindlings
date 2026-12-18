@@ -9,6 +9,7 @@ import hearth.kindlings.xmlderivation.internal.runtime.XmlDerivationUtils
 
 trait EncoderMacrosImpl
     extends XmlDerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with XmlDerivationPolicy
     with XmlFieldLayouts
     with hearth.kindlings.derivation.compiletime.LoadStandardExtensionsOnce

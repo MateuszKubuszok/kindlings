@@ -14,7 +14,7 @@ trait SemigroupalKUseImplicitRuleImpl {
       if (skctx.derivedType.exists(_.Underlying =:= SKAlgType))
         MIO.pure(Rule.yielded(s"${SKAlgType.prettyPrint} is the self-type"))
       else
-        skctx.semigroupalKAlgType.summonExprIgnoring().toEither match {
+        summonUserInstanceOrFail(skctx.semigroupalKAlgType, Nil).flatMap {
           case Right(instanceExpr) =>
             skctx.cache
               .buildCachedWith(

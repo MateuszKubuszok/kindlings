@@ -11,6 +11,7 @@ import hearth.kindlings.ubjsonderivation.internal.runtime.UBJsonDerivationUtils
 
 trait CodecMacrosImpl
     extends hearth.kindlings.derivation.compiletime.DerivationTimeout
+    with hearth.kindlings.derivation.compiletime.UserInstances
     with hearth.kindlings.derivation.compiletime.MethodFolds
     with UbjsonDerivationPolicy
     with ProductTypes
