@@ -174,7 +174,7 @@ trait ReaderHandleAsCaseClassRuleImpl {
             .get
             .parTraverse { case ((fName, param), reindex) =>
               import param.tpe.Underlying as Field
-              val nameOverride = getAnnotationStringArg[configKey](param)
+              val nameOverride = getAnnotationStringArg[configKey](param, "name")
               val defaultAsAnyOpt: Option[Expr[Any]] =
                 if (param.hasDefault)
                   param.defaultValue.flatMap { method =>

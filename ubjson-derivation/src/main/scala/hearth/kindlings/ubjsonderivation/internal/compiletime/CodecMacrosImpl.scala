@@ -191,13 +191,13 @@ trait CodecMacrosImpl
   private[compiletime] def fieldNameOverride(param: Parameter): Option[String] = {
     implicit val FieldNameT: Type[fieldNameAnn] = CTypes.FieldName
     implicit val NamedT: Type[named] = CTypes.Named
-    getAnnotationStringArg[fieldNameAnn](param).orElse(getAnnotationStringArg[named](param))
+    getAnnotationStringArg[fieldNameAnn](param, "name").orElse(getAnnotationStringArg[named](param, "name"))
   }
 
   /** The `@named` override of an ADT leaf's name, if any. */
   private[compiletime] def namedAnnotationOf[Child: Type]: Option[String] = {
     implicit val NamedT: Type[named] = CTypes.Named
-    getTypeAnnotationStringArg[named, Child]
+    getTypeAnnotationStringArg[named, Child]("name")
   }
 
   /** The fully-qualified name of ADT leaf `Child` of `A` passed to `adtLeafClassNameMapper`, as in jsoniter-scala

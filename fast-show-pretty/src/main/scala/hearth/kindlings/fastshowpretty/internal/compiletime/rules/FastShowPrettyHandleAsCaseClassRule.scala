@@ -20,7 +20,8 @@ trait FastShowPrettyHandleAsCaseClassRuleImpl { this: FastShowPrettyMacrosImpl &
             implicit val SensitiveDataType: Type[hearth.kindlings.fastshowpretty.annotations.sensitiveData] =
               Types.SensitiveData
             if (hasTypeAnnotation[hearth.kindlings.fastshowpretty.annotations.sensitiveData, A]) {
-              val reason = getTypeAnnotationStringArg[hearth.kindlings.fastshowpretty.annotations.sensitiveData, A]
+              val reason =
+                getTypeAnnotationStringArg[hearth.kindlings.fastshowpretty.annotations.sensitiveData, A]("reason")
               val text = redactedText(reason)
               MIO.pure(Rule.matched(Expr.quote(Expr.splice(ctx.sb).append(Expr.splice(Expr(text))))))
             } else {
@@ -53,7 +54,7 @@ trait FastShowPrettyHandleAsCaseClassRuleImpl { this: FastShowPrettyMacrosImpl &
                   case Some(param)
                       if hasAnnotationType[hearth.kindlings.fastshowpretty.annotations.sensitiveData](param) =>
                     val reason =
-                      getAnnotationStringArg[hearth.kindlings.fastshowpretty.annotations.sensitiveData](param)
+                      getAnnotationStringArg[hearth.kindlings.fastshowpretty.annotations.sensitiveData](param, "reason")
                     val text = redactedText(reason)
                     MIO.pure((fieldName, Expr.quote(Expr.splice(ctx.sb).append(Expr.splice(Expr(text))))))
                   case _ =>

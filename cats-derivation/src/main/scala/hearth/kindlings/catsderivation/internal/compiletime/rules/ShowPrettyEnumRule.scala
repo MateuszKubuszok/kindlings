@@ -18,7 +18,7 @@ trait ShowPrettyEnumRuleImpl {
               ShowTypes.SensitiveData
             if (hasTypeAnnotation[hearth.kindlings.catsderivation.annotations.sensitiveData, A]) {
               val reason =
-                getTypeAnnotationStringArg[hearth.kindlings.catsderivation.annotations.sensitiveData, A]
+                getTypeAnnotationStringArg[hearth.kindlings.catsderivation.annotations.sensitiveData, A]("reason")
               val text = reason.filter(_.nonEmpty).fold("[redacted]")(r => s"[redacted: $r]")
               MIO.pure(Rule.matched(Expr(text)))
             } else {

@@ -23,7 +23,7 @@ trait ShowCaseClassRuleImpl {
               ShowTypes.SensitiveData
             if (hasTypeAnnotation[hearth.kindlings.catsderivation.annotations.sensitiveData, A]) {
               val reason =
-                getTypeAnnotationStringArg[hearth.kindlings.catsderivation.annotations.sensitiveData, A]
+                getTypeAnnotationStringArg[hearth.kindlings.catsderivation.annotations.sensitiveData, A]("reason")
               MIO.pure(Rule.matched(Expr(redactedText(reason))))
             } else {
               implicit val StringType: Type[String] = ShowTypes.String
@@ -62,7 +62,7 @@ trait ShowCaseClassRuleImpl {
                   case Some(param)
                       if hasAnnotationType[hearth.kindlings.catsderivation.annotations.sensitiveData](param) =>
                     val reason =
-                      getAnnotationStringArg[hearth.kindlings.catsderivation.annotations.sensitiveData](param)
+                      getAnnotationStringArg[hearth.kindlings.catsderivation.annotations.sensitiveData](param, "reason")
                     MIO.pure((fieldName, Expr(redactedText(reason))))
                   case _ =>
                     deriveShowRecursively[Field](using sctx.nest(fieldExpr)).map(r => (fieldName, r))

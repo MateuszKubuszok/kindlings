@@ -126,7 +126,7 @@ trait DecoderHandleAsCaseClassRuleImpl {
       val expectedNames: List[Either[String, String]] =
         fieldsList
           .filterNot { case (_, param) => hasAnnotationType[transientField](param) }
-          .map { case (name, param) => getAnnotationStringArg[fieldName](param).toRight(name) }
+          .map { case (name, param) => getAnnotationStringArg[fieldName](param, "name").toRight(name) }
 
       NonEmptyList.fromList(fieldsList) match {
         case None =>
@@ -235,7 +235,7 @@ trait DecoderHandleAsCaseClassRuleImpl {
                 .parTraverse { case (fName, param) =>
                   import param.tpe.Underlying as Field
                   val isTransient = hasAnnotationType[transientField](param)
-                  val nameOverride = getAnnotationStringArg[fieldName](param)
+                  val nameOverride = getAnnotationStringArg[fieldName](param, "name")
                   Log.namedScope(s"Deriving decoder for field $fName: ${Type[Field].prettyPrint}") {
                     // A @transientField is not decoded (its default is used), so it needs no decoder.
                     (if (isTransient) MIO.pure(Option.empty[Expr[io.circe.Decoder[Field]]])

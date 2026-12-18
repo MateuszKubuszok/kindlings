@@ -174,7 +174,7 @@ trait DecoderMacrosImpl
                   val names: List[(String, Option[String])] =
                     caseClass.primaryConstructor.totalParameters.flatten.toList
                       .filterNot { case (_, p) => hasAnnotationType[transientField](p) }
-                      .map { case (name, p) => (name, getAnnotationStringArg[fieldName](p)) }
+                      .map { case (name, p) => (name, getAnnotationStringArg[fieldName](p, "name")) }
                   (cfg: Expr[Configuration]) =>
                     names.foldRight(Expr.quote(Expr.splice(cfg).discriminator.toList)) {
                       case ((_, Some(custom)), acc) => Expr.quote(Expr.splice(Expr(custom)) :: Expr.splice(acc))
@@ -358,7 +358,7 @@ trait DecoderMacrosImpl
                 fields <- params.traverse { case (fName, param) =>
                   import param.tpe.Underlying as Field
                   deriveFieldDecoder[Field](Type[Field], ctx).map { decoderExpr =>
-                    val nameExpr: Expr[String] = getAnnotationStringArg[fieldName](param)
+                    val nameExpr: Expr[String] = getAnnotationStringArg[fieldName](param, "name")
                       .orElse(evConfig.map(_.transformMemberNames(fName))) match {
                       case Some(resolved) => Expr(resolved)
                       case None => Expr.quote(Expr.splice(configVal).transformMemberNames(Expr.splice(Expr(fName))))
@@ -561,7 +561,7 @@ trait DecoderMacrosImpl
                   val fieldTpe: ?? = param.tpe // a stable path for the Scala 2 cross-quotes
                   import fieldTpe.Underlying as Field
                   deriveFieldDecoder[Field](Type[Field], ctx).map { decoderExpr =>
-                    val nameExpr: Expr[String] = getAnnotationStringArg[fieldName](param)
+                    val nameExpr: Expr[String] = getAnnotationStringArg[fieldName](param, "name")
                       .orElse(evConfig.map(_.transformMemberNames(fName))) match {
                       case Some(resolved) => Expr(resolved)
                       case None => Expr.quote(Expr.splice(configVal).transformMemberNames(Expr.splice(Expr(fName))))

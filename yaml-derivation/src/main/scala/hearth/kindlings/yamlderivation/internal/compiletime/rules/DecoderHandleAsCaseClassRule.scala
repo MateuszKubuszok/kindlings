@@ -118,7 +118,7 @@ trait DecoderHandleAsCaseClassRuleImpl {
             case Some(evConfig) => MIO.pure((name: String) => Expr(evConfig.transformMemberNames(name)))
             case None           =>
               dctx.transformedMemberNames(fields.toList.collect {
-                case (fName, param) if getAnnotationStringArg[fieldName](param).isEmpty => fName
+                case (fName, param) if getAnnotationStringArg[fieldName](param, "name").isEmpty => fName
               })
           }
           namesMIO.flatMap { nameOf =>
@@ -127,7 +127,7 @@ trait DecoderHandleAsCaseClassRuleImpl {
               .get
               .parTraverse { case ((fName, param), reindex) =>
                 import param.tpe.Underlying as Field
-                val nameOverride = getAnnotationStringArg[fieldName](param)
+                val nameOverride = getAnnotationStringArg[fieldName](param, "name")
                 val defaultAsAnyOpt: Option[Expr[Any]] =
                   if (param.hasDefault)
                     param.defaultValue.flatMap { method =>

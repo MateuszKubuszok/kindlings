@@ -160,6 +160,10 @@ object Names {
 }
 ```
 
+Arguments may be named and in any order (`@avroScalePrecision(scale = 2, precision = 10)`), and parameters with a
+default may be left out. On Scala 2 the compiler itself loses a named argument that is not a literal (it warns about
+it): write such an argument by position, or use a literal.
+
 ## Why does Scala 3 crash with "missing outer accessor in class X"?
 
 A Hearth bug, fixed after Kindlings 0.4.0 (in the Hearth version after 0.4.5): deriving for a sealed trait declared

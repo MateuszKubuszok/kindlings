@@ -427,7 +427,7 @@ trait SchemaForMacrosImpl
       .flatMap { base =>
         import base.Underlying as Base
         if (Type[Base] =:= Type[A] || !Type[Base].isSealed) None
-        else getTypeAnnotationStringArg[avroNamespace, Base]
+        else getTypeAnnotationStringArg[avroNamespace, Base]("namespace")
       }
       .nextOption()
   }
@@ -439,7 +439,7 @@ trait SchemaForMacrosImpl
     implicit val avroNameT: Type[avroName] = SfTypes.AvroName
     Type.typeArguments[A].flatMap { arg =>
       import arg.Underlying as Arg
-      getTypeAnnotationStringArg[avroName, Arg].map(name => Type.plainPrint[Arg] -> name).toList :::
+      getTypeAnnotationStringArg[avroName, Arg]("name").map(name => Type.plainPrint[Arg] -> name).toList :::
         renamedTypeArguments[Arg]
     }
   }
@@ -464,7 +464,7 @@ trait SchemaForMacrosImpl
         // as avro4s: the type's own @avroNamespace, else the one of its sealed parent (a subtype then has the same
         // name whether its schema is derived on its own - e.g. by its encoder - or as a member of the parent's union)
         val classNamespace: Option[String] =
-          getTypeAnnotationStringArg[avroNamespace, A].orElse(sealedParentNamespace[A])
+          getTypeAnnotationStringArg[avroNamespace, A]("namespace").orElse(sealedParentNamespace[A])
         val packageNamespace: String = extractPackageNamespace[A]
 
         classNamespace match {
@@ -503,20 +503,25 @@ trait SchemaForMacrosImpl
   protected def getScalePrecision(param: Parameter): Option[ScalePrecision] = {
     implicit val avroScalePrecisionT: Type[avroScalePrecision] = SfTypes.AvroScalePrecision
     implicit val RoundingModeT: Type[java.math.RoundingMode] = RoundingModeType
+    implicit val IntT: Type[Int] = Type.of[Int]
     param.annotationsOfType[avroScalePrecision].headOption.flatMap { annotation =>
-      Annotations.decodedConstructorArguments(annotation).getOrElse(Nil) match {
-        case List(Right(precision: Int), Right(scale: Int))          => Some(ScalePrecision(precision, scale, None))
-        case List(Right(precision: Int), Right(scale: Int), decoded) =>
-          val roundingMode: Option[Expr[java.math.RoundingMode]] = decoded match {
-            case Right(mode: java.math.RoundingMode) => Some(roundingModeConstant(mode))
-            case _                                   =>
-              Annotations.constructorArguments(annotation).getOrElse(Nil).lift(2).collect {
-                case arg if arg.Underlying <:< Type[java.math.RoundingMode] =>
-                  arg.value.asInstanceOf[Expr[java.math.RoundingMode]]
-              }
+      for {
+        precision <- annotationArgument[avroScalePrecision, Int](annotation, "precision")
+        scale <- annotationArgument[avroScalePrecision, Int](annotation, "scale")
+      } yield {
+        // Only the secondary constructor has `roundingMode`.
+        val roundingMode: Option[Expr[java.math.RoundingMode]] = Annotations
+          .parse(annotation)
+          .toOption
+          .filter(_.arguments.contains("roundingMode"))
+          .flatMap(_.argument[java.math.RoundingMode]("roundingMode").toOption)
+          .flatMap { argument =>
+            argument.valueOrDefault match {
+              case Right(mode) => Some(roundingModeConstant(mode))
+              case Left(_)     => argument.valueOrDefaultExpr
+            }
           }
-          Some(ScalePrecision(precision, scale, roundingMode))
-        case _ => None
+        ScalePrecision(precision, scale, roundingMode)
       }
     }
   }
@@ -558,7 +563,7 @@ trait SchemaForMacrosImpl
   protected def fixedValueTypeSize[A: Type, Inner: Type]: Option[Int] = {
     implicit val avroFixedT: Type[avroFixed] = SfTypes.AvroFixed
     if (Type[Inner] =:= Type.of[Array[Byte]] || Type[Inner] =:= Type.of[String])
-      getTypeAnnotationIntArg[avroFixed, A]
+      getTypeAnnotationIntArg[avroFixed, A]("size")
     else None
   }
 
@@ -588,7 +593,7 @@ trait SchemaForMacrosImpl
     implicit val avroNameT: Type[avroName] = SfTypes.AvroName
     implicit val AvroConfigT: Type[AvroConfig] = SfTypes.AvroConfig
     implicit val StringT: Type[String] = SfTypes.String
-    getTypeAnnotationStringArg[avroName, Child] match {
+    getTypeAnnotationStringArg[avroName, Child]("name") match {
       case Some(explicitName) => Expr(explicitName)
       case None               =>
         evaluatedConfig match {
@@ -604,7 +609,7 @@ trait SchemaForMacrosImpl
   protected def computeAvroNameExpr[A: SchemaForCtx]: Expr[String] = {
     implicit val avroNameT: Type[avroName] = SfTypes.AvroName
     implicit val avroErasedNameT: Type[avroErasedName] = SfTypes.AvroErasedName
-    getTypeAnnotationStringArg[avroName, A] match {
+    getTypeAnnotationStringArg[avroName, A]("name") match {
       case Some(explicitName)                        => Expr(explicitName)
       case None if enumerationObjectFqn[A].isDefined =>
         Expr(enumerationObjectFqn[A].get.split('.').last)
@@ -620,8 +625,8 @@ trait SchemaForMacrosImpl
         val fullNameExpr: Expr[String] = Type[A].runtimePlainPrint { tpe =>
           import tpe.Underlying
           if (tpe.Underlying =:= Type[A]) None
-          else if (getTypeAnnotationStringArg[avroName, tpe.Underlying].isDefined)
-            Some(Expr(getTypeAnnotationStringArg[avroName, tpe.Underlying].get))
+          else if (getTypeAnnotationStringArg[avroName, tpe.Underlying]("name").isDefined)
+            Some(Expr(getTypeAnnotationStringArg[avroName, tpe.Underlying]("name").get))
           else if (sfctx.derivedType.exists(_.Underlying =:= tpe.Underlying)) None
           else {
             implicit val AvroSchemaForT: Type[AvroSchemaFor[tpe.Underlying]] = SfTypes.AvroSchemaFor[tpe.Underlying]

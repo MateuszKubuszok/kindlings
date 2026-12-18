@@ -17,7 +17,7 @@ trait FastShowPrettyHandleAsEnumRuleImpl { this: FastShowPrettyMacrosImpl & Macr
               Types.SensitiveData
             if (hasTypeAnnotation[hearth.kindlings.fastshowpretty.annotations.sensitiveData, A]) {
               val reason =
-                getTypeAnnotationStringArg[hearth.kindlings.fastshowpretty.annotations.sensitiveData, A]
+                getTypeAnnotationStringArg[hearth.kindlings.fastshowpretty.annotations.sensitiveData, A]("reason")
               val text = reason.filter(_.nonEmpty).fold("[redacted]")(r => s"[redacted: $r]")
               MIO.pure(Rule.matched(Expr.quote(Expr.splice(ctx.sb).append(Expr.splice(Expr(text))))))
             } else {

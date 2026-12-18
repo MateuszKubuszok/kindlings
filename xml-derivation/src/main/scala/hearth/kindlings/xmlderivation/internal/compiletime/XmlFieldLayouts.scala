@@ -48,7 +48,7 @@ trait XmlFieldLayouts extends XmlTextValues with EnumCasesSupport {
   def xmlStaticDiscriminatorOf[A: Type](evaluatedConfig: Option[XmlConfig]): Option[Option[String]] = {
     implicit val xmlDiscriminatorT: Type[xmlDiscriminator] = XmlDiscriminatorAnnotationType
     if (hasTypeAnnotation[xmlDiscriminator, A])
-      getTypeAnnotationStringArg[xmlDiscriminator, A] match {
+      getTypeAnnotationStringArg[xmlDiscriminator, A]("name") match {
         case Some(name) => Some(Some(name))
         case None       =>
           Environment.reportErrorAndAbort(
@@ -74,7 +74,7 @@ trait XmlFieldLayouts extends XmlTextValues with EnumCasesSupport {
       import subtype.tpe.Underlying as Subtype
       XmlSubtype(
         subtype.name,
-        getTypeAnnotationStringArg[xmlName, Subtype],
+        getTypeAnnotationStringArg[xmlName, Subtype]("name"),
         Type[Subtype].as_??,
         subtype.isRemainder
       )
@@ -265,7 +265,7 @@ trait XmlFieldLayouts extends XmlTextValues with EnumCasesSupport {
       val isElem = hasAnnotationType[xmlElement](param)
       val isContent = hasAnnotationType[xmlContent](param)
       val isUnwrapped = hasAnnotationType[xmlUnwrapped](param)
-      val wrapper = getAnnotationStringArg[xmlWrapper](param)
+      val wrapper = getAnnotationStringArg[xmlWrapper](param, "name")
       val isWrapped = hasAnnotationType[xmlWrapper](param)
       lazy val attrShape = xmlAttrShapeOf(Type[Field], hasUserInstance)
       val placements = List(

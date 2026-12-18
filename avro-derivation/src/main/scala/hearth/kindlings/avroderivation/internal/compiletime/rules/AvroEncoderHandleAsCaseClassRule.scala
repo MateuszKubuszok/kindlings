@@ -107,7 +107,7 @@ trait AvroEncoderHandleAsCaseClassRuleImpl {
                 .parTraverse { case (fName, fieldValue) =>
                   import fieldValue.{Underlying as Field, value as fieldExpr}
                   val param = paramsByName.get(fName)
-                  val avroFixedSize = param.flatMap(p => getAnnotationIntArg[avroFixed](p))
+                  val avroFixedSize = param.flatMap(p => getAnnotationIntArg[avroFixed](p, "size"))
                   val decimalOverride = param.flatMap(p => getScalePrecision(p))
                   Log.namedScope(s"Encoding field ${ectx.value.prettyPrint}.$fName: ${Type[Field].prettyPrint}") {
                     val encodeMIO: MIO[Expr[Any]] = (avroFixedSize, decimalOverride) match {
@@ -145,7 +145,8 @@ trait AvroEncoderHandleAsCaseClassRuleImpl {
                     encodeMIO.map { fieldEncoded =>
                       // the named types of a field with @avroNamespace live in that namespace in the record's schema
                       val movedToNamespace =
-                        avroFixedSize.isEmpty && param.exists(p => getAnnotationStringArg[avroNamespace](p).isDefined)
+                        avroFixedSize.isEmpty && param
+                          .exists(p => getAnnotationStringArg[avroNamespace](p, "namespace").isDefined)
                       (fName, fieldEncoded, movedToNamespace)
                     }
                   }

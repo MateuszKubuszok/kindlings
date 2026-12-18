@@ -128,7 +128,7 @@ trait AvroDecoderHandleAsCaseClassRuleImpl {
           fields
             .parTraverse { case (fName, param) =>
               import param.tpe.Underlying as Field
-              val nameOverride = getAnnotationStringArg[fieldName](param)
+              val nameOverride = getAnnotationStringArg[fieldName](param, "name")
               val avroFieldNameExpr: Expr[String] = nameOverride match {
                 case Some(custom) => Expr(custom)
                 case None         =>
@@ -140,8 +140,8 @@ trait AvroDecoderHandleAsCaseClassRuleImpl {
                       Expr.quote(Expr.splice(dctx.config).transformFieldNames(Expr.splice(Expr(fName))))
                   }
               }
-              val aliases = getAllAnnotationStringArgs[avroAlias](param)
-              val avroFixedSize = getAnnotationIntArg[avroFixed](param)
+              val aliases = getAllAnnotationStringArgs[avroAlias](param, "alias")
+              val avroFixedSize = getAnnotationIntArg[avroFixed](param, "size")
               val decimalOverride = getScalePrecision(param).map(sp => (sp.precision, sp.scale))
 
               // No alias (the usual case) and one alias have their own overloads: no list is built per decoded field.

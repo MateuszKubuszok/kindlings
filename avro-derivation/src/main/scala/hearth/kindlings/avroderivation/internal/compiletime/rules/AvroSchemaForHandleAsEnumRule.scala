@@ -53,8 +53,8 @@ trait AvroSchemaForHandleAsEnumRuleImpl {
       // as avro4s: @AvroSortPriority, else @AvroUnionPosition as the priority `999999 - position` (so subtypes are in
       // ascending position), else 0
       def sortPriorityOf[C: Type]: Int =
-        getTypeAnnotationIntArg[avroSortPriority, C]
-          .orElse(getTypeAnnotationIntArg[avroUnionPosition, C].map(position => 999999 - position))
+        getTypeAnnotationIntArg[avroSortPriority, C]("priority")
+          .orElse(getTypeAnnotationIntArg[avroUnionPosition, C]("position").map(position => 999999 - position))
           .getOrElse(0)
       implicit val avroEnumDefaultT: Type[avroEnumDefault] = SfTypes.AvroEnumDefault
       implicit val avroNamespaceT: Type[avroNamespace] = SfTypes.AvroNamespace
@@ -63,7 +63,7 @@ trait AvroSchemaForHandleAsEnumRuleImpl {
 
       val childrenList = directSubtypesOf(enumm)
       val typeNameExpr = computeAvroNameExpr[A]
-      val enumDefault: Option[String] = getTypeAnnotationStringArg[avroEnumDefault, A]
+      val enumDefault: Option[String] = getTypeAnnotationStringArg[avroEnumDefault, A]("value")
 
       // Build the namespace expression: field-level @avroNamespace > type-level @avroNamespace > config.namespace > package name > ""
       val namespaceExpr: Expr[String] = computeNamespaceExpr[A]

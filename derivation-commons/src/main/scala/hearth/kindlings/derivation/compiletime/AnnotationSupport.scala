@@ -3,13 +3,12 @@ package hearth.kindlings.derivation.compiletime
 import hearth.MacroCommons
 import hearth.std.*
 
-/** Cross-platform access to annotations on constructor parameters and types, plus literal extraction from annotation
-  * trees.
+/** Cross-platform access to annotations on constructor parameters and types, plus reading their arguments.
   *
   * As of Hearth issue #283, this is implemented entirely on top of Hearth's typed cross-platform annotation API
-  * (`Parameter#annotationsOfType` / `Type#annotationsOfType` for `<:<` lookup, and
-  * `Annotations.decodedConstructorArguments` for literal extraction). No platform-specific code is required — the
-  * former `AnnotationSupportScala2` / `AnnotationSupportScala3` halves are obsolete.
+  * (`Parameter#annotationsOfType` / `Type#annotationsOfType` for `<:<` lookup, and `Annotations.parse` for reading
+  * arguments by parameter name). No platform-specific code is required — the former `AnnotationSupportScala2` /
+  * `AnnotationSupportScala3` halves are obsolete.
   */
 trait AnnotationSupport { this: MacroCommons & StdExtensions =>
 
@@ -43,48 +42,45 @@ trait AnnotationSupport { this: MacroCommons & StdExtensions =>
   protected def allTypeAnnotations[A: Type]: List[UntypedExpr] =
     Type[A].annotations.map(_.asUntyped)
 
-  // ----- Literal extraction from annotation constructor arguments (shared) -----
+  // ----- Reading annotation arguments by parameter name (shared) -----
 
-  /** The values of the annotation's constructor arguments, evaluated at compile time.
+  /** The argument of the annotation's constructor parameter `name`, as written or left to its default, evaluated at
+    * compile time with Hearth's `Annotations.parse`, so named, reordered and default arguments are read correctly.
     *
-    * An argument which cannot be evaluated (e.g. a `val` of the module being compiled) is an error, thrown as
-    * [[AnnotationSupport.AnnotationArgumentNotEvaluated]] (which `MIO` turns into a failed derivation): returning
-    * `None` would make the annotation look absent, and the derivation would silently ignore it
+    * `None` if the constructor the annotation calls has no such parameter (e.g. `@sensitiveData()`, a secondary
+    * constructor without `reason`). An argument which cannot be read (e.g. a `val` of the module being compiled) is an
+    * error, thrown as [[AnnotationSupport.AnnotationArgumentNotEvaluated]] (which `MIO` turns into a failed
+    * derivation): returning `None` would make the annotation look absent, and the derivation would silently ignore it
     * (kubuszok/kindlings#437).
     */
-  private def decodedArgs[Ann](annotation: Expr[Ann]): List[Any] = {
-    val args = Annotations.decodedConstructorArguments(annotation).getOrElse(Nil)
-    args.collect { case Left(error) => error } match {
-      case Nil    => args.collect { case Right(value) => value }
-      case errors => throw new AnnotationSupport.AnnotationArgumentNotEvaluated(annotation.plainPrint, errors)
+  protected def annotationArgument[Ann, A: Type](annotation: Expr[Ann], name: String): Option[A] = {
+    def fail(error: String): Nothing =
+      throw new AnnotationSupport.AnnotationArgumentNotEvaluated(annotation.plainPrint, List(error))
+    Annotations.parse(annotation) match {
+      case Left(error)                                       => fail(error)
+      case Right(parsed) if !parsed.arguments.contains(name) => None
+      case Right(parsed)                                     =>
+        parsed.argument[A](name).flatMap(_.valueOrDefault).fold(fail, Some(_))
     }
   }
 
-  protected def extractStringLiteralFromAnnotation[Ann](annotation: Expr[Ann]): Option[String] =
-    decodedArgs(annotation) match {
-      case List(value: String) => Some(value)
-      case _                   => None
-    }
+  private def stringArgument[Ann](annotation: Expr[Ann], name: String): Option[String] = {
+    implicit val StringT: Type[String] = Type.of[String]
+    annotationArgument[Ann, String](annotation, name)
+  }
 
-  protected def extractIntLiteralFromAnnotation[Ann](annotation: Expr[Ann]): Option[Int] =
-    decodedArgs(annotation) match {
-      case List(value: Int) => Some(value)
-      case _                => None
-    }
+  private def intArgument[Ann](annotation: Expr[Ann], name: String): Option[Int] = {
+    implicit val IntT: Type[Int] = Type.of[Int]
+    annotationArgument[Ann, Int](annotation, name)
+  }
 
-  protected def extractTwoStringLiteralsFromAnnotation[Ann](annotation: Expr[Ann]): Option[(String, String)] =
-    decodedArgs(annotation) match {
-      case List(v1: String, v2: String) => Some((v1, v2))
-      case _                            => None
-    }
+  private def twoStringArguments[Ann](annotation: Expr[Ann], first: String, second: String): Option[(String, String)] =
+    for {
+      v1 <- stringArgument(annotation, first)
+      v2 <- stringArgument(annotation, second)
+    } yield (v1, v2)
 
-  protected def extractTwoIntLiteralsFromAnnotation[Ann](annotation: Expr[Ann]): Option[(Int, Int)] =
-    decodedArgs(annotation) match {
-      case List(v1: Int, v2: Int) => Some((v1, v2))
-      case _                      => None
-    }
-
-  // ----- Public API (signatures unchanged; call sites unaffected) -----
+  // ----- Public API: `argument` (and `first`/`second`) are the annotation's constructor parameter names -----
 
   final def hasAnnotationType[Ann: Type](param: Parameter): Boolean =
     findAnnotationOfType[Ann](param).isDefined
@@ -92,32 +88,36 @@ trait AnnotationSupport { this: MacroCommons & StdExtensions =>
   final def hasTypeAnnotation[Ann: Type, A: Type]: Boolean =
     findTypeAnnotationOfType[Ann, A].isDefined
 
-  final def getAnnotationStringArg[Ann: Type](param: Parameter): Option[String] =
-    findAnnotationOfType[Ann](param).flatMap(extractStringLiteralFromAnnotation)
+  final def getAnnotationStringArg[Ann: Type](param: Parameter, argument: String): Option[String] =
+    findAnnotationOfType[Ann](param).flatMap(stringArgument(_, argument))
 
-  final def getAnnotationIntArg[Ann: Type](param: Parameter): Option[Int] =
-    findAnnotationOfType[Ann](param).flatMap(extractIntLiteralFromAnnotation)
+  final def getAnnotationIntArg[Ann: Type](param: Parameter, argument: String): Option[Int] =
+    findAnnotationOfType[Ann](param).flatMap(intArgument(_, argument))
 
-  final def getTypeAnnotationStringArg[Ann: Type, A: Type]: Option[String] =
-    findTypeAnnotationOfType[Ann, A].flatMap(extractStringLiteralFromAnnotation)
+  final def getTypeAnnotationStringArg[Ann: Type, A: Type](argument: String): Option[String] =
+    findTypeAnnotationOfType[Ann, A].flatMap(stringArgument(_, argument))
 
-  final def getTypeAnnotationIntArg[Ann: Type, A: Type]: Option[Int] =
-    findTypeAnnotationOfType[Ann, A].flatMap(extractIntLiteralFromAnnotation)
+  final def getTypeAnnotationIntArg[Ann: Type, A: Type](argument: String): Option[Int] =
+    findTypeAnnotationOfType[Ann, A].flatMap(intArgument(_, argument))
 
-  final def getAllAnnotationStringArgs[Ann: Type](param: Parameter): List[String] =
-    findAllAnnotationsOfType[Ann](param).flatMap(extractStringLiteralFromAnnotation)
+  final def getAllAnnotationStringArgs[Ann: Type](param: Parameter, argument: String): List[String] =
+    findAllAnnotationsOfType[Ann](param).flatMap(stringArgument(_, argument))
 
-  final def getAllTypeAnnotationStringArgs[Ann: Type, A: Type]: List[String] =
-    findAllTypeAnnotationsOfType[Ann, A].flatMap(extractStringLiteralFromAnnotation)
+  final def getAllTypeAnnotationStringArgs[Ann: Type, A: Type](argument: String): List[String] =
+    findAllTypeAnnotationsOfType[Ann, A].flatMap(stringArgument(_, argument))
 
-  final def getAnnotationTwoIntArgs[Ann: Type](param: Parameter): Option[(Int, Int)] =
-    findAnnotationOfType[Ann](param).flatMap(extractTwoIntLiteralsFromAnnotation)
+  final def getAllAnnotationTwoStringArgs[Ann: Type](
+      param: Parameter,
+      first: String,
+      second: String
+  ): List[(String, String)] =
+    findAllAnnotationsOfType[Ann](param).flatMap(twoStringArguments(_, first, second))
 
-  final def getAllAnnotationTwoStringArgs[Ann: Type](param: Parameter): List[(String, String)] =
-    findAllAnnotationsOfType[Ann](param).flatMap(extractTwoStringLiteralsFromAnnotation)
-
-  final def getAllTypeAnnotationTwoStringArgs[Ann: Type, A: Type]: List[(String, String)] =
-    findAllTypeAnnotationsOfType[Ann, A].flatMap(extractTwoStringLiteralsFromAnnotation)
+  final def getAllTypeAnnotationTwoStringArgs[Ann: Type, A: Type](
+      first: String,
+      second: String
+  ): List[(String, String)] =
+    findAllTypeAnnotationsOfType[Ann, A].flatMap(twoStringArguments(_, first, second))
 }
 
 object AnnotationSupport {

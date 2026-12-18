@@ -176,7 +176,8 @@ import hearth.kindlings.avroderivation.annotations._
 Annotation arguments are read during compilation, so they have to be literals or constants: a `final val` with a literal
 value (`final val Namespace = "com.example"`, also from the module being compiled) or a `val` of a module compiled
 earlier. An argument that cannot be read fails the derivation with "The arguments of ... could not be evaluated at
-compile time" (up to 0.4.1 the annotation was silently ignored).
+compile time" (up to 0.4.1 the annotation was silently ignored). Arguments are read by parameter name, so they may be
+named and given in any order (`@avroScalePrecision(scale = 2, precision = 10)`).
 
 ### Field and type naming
 

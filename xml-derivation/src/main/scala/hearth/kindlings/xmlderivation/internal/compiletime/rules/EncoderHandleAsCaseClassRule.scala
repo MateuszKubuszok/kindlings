@@ -77,7 +77,7 @@ trait EncoderHandleAsCaseClassRuleImpl {
                 .traverse { case (fName, fieldValue) =>
                   import fieldValue.{Underlying as Field, value as fieldExpr}
                   val paramOpt = paramsByName.get(fName)
-                  val customName = paramOpt.flatMap(p => getAnnotationStringArg[xmlName](p))
+                  val customName = paramOpt.flatMap(p => getAnnotationStringArg[xmlName](p, "name"))
                   val layout = layoutByName.getOrElse(fName, XmlFieldLayout.Element)
 
                   // Apply fieldNameMapper: annotation overrides config mapper

@@ -478,7 +478,7 @@ trait ReaderHandleAsEnumRuleImpl {
         if Expr.summonImplicit[KindlingsProductHint[ChildType]].toOption.isEmpty
         caseClass <- CaseClass.parse[ChildType].toEither.toOption
       } yield caseClass.primaryConstructor.totalParameters.flatten.forall { case (name, param) =>
-        getAnnotationStringArg[configKey](param).getOrElse(config.transformMemberNames(name)) != discriminator
+        getAnnotationStringArg[configKey](param, "name").getOrElse(config.transformMemberNames(name)) != discriminator
       }).getOrElse(false)
     }
   }

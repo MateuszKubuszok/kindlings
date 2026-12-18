@@ -33,6 +33,22 @@ final class CirceJsonFieldConfigExtension extends JsonSchemaConfigExtension {
         case method if method.name == "derived" || method.name.startsWith("encodeLiteral") => method.asUntyped
       }
 
+    // Hearth's Annotations.parse reads the argument by parameter name (named/default arguments included); an argument
+    // that cannot be evaluated fails the derivation instead of making the annotation look absent (kindlings#437).
+    def stringArg[Ann](anns: List[Expr[Ann]]): Option[String] = {
+      implicit val StringT: Type[String] = Type.of[String]
+      anns.headOption.map { ann =>
+        Annotations.parse(ann).flatMap(_.argument[String]("name")).flatMap(_.valueOrDefault) match {
+          case Right(value) => value
+          case Left(error)  =>
+            throw new hearth.kindlings.derivation.compiletime.AnnotationSupport.AnnotationArgumentNotEvaluated(
+              ann.plainPrint,
+              List(error)
+            )
+        }
+      }
+    }
+
     Expr.summonImplicit[Configuration].toOption match {
       case Some(configExpr) =>
         ctx.JsonSchemaConfig.register(new ctx.JsonSchemaConfig {
@@ -42,12 +58,7 @@ final class CirceJsonFieldConfigExtension extends JsonSchemaConfigExtension {
 
           def resolveFieldName(param: Parameter, scalaName: String): Expr[String] = {
             // Native Hearth annotation API (Hearth issue #283): read the @fieldName(...) String literal.
-            val customName: Option[String] = param
-              .annotationsOfType[annotations.fieldName]
-              .headOption
-              .flatMap(ann => Annotations.decodedConstructorArguments(ann))
-              .flatMap(_.headOption.flatMap(_.toOption))
-              .collect { case s: String => s }
+            val customName: Option[String] = stringArg(param.annotationsOfType[annotations.fieldName])
             customName match {
               case Some(name) => mkStringExpr(name)
               case None       =>

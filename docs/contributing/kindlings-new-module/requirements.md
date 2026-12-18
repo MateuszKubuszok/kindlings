@@ -243,10 +243,14 @@ A derivation must never quietly do something else than what the user's code says
   subtype instances, as `AvroSchemaForUseImplicitWhenAvailableRule` does, instead of failing. Test it on Scala 3 (on
   Scala 2 the compiler reports the ambiguity itself, which `compileErrors` cannot capture). Checked by
   `scripts/check-macro-conventions.sh`.
-- **Annotation arguments.** Read them only through derivation-commons `AnnotationSupport`: an argument that cannot be
-  evaluated at compile time (a `val` of the module being compiled) fails the derivation there, instead of making the
-  annotation look absent (kubuszok/kindlings#437). Never call `Annotations.decodedConstructorArguments` and drop its
-  `Left`s yourself.
+- **Annotation arguments.** Read them only through derivation-commons `AnnotationSupport`, by the annotation's
+  constructor parameter name (`getAnnotationStringArg[fieldName](param, "name")`), which uses Hearth's
+  `Annotations.parse`: named and reordered arguments and defaults are read correctly, and an argument that cannot be
+  evaluated at compile time (a `val` of the module being compiled) fails the derivation, instead of making the
+  annotation look absent (kubuszok/kindlings#437). Code outside of `AnnotationSupport` uses
+  `Annotations.parse(ann).flatMap(_.argument[A]("name")).flatMap(_.valueOrDefault)` and fails on `Left`. Never read
+  arguments by position (`Annotations.constructorArguments` / `decodedConstructorArguments`). Checked by
+  `scripts/check-macro-conventions.sh`.
 
 ## Test file organization
 

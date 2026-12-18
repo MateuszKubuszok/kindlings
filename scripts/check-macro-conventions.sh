@@ -10,6 +10,10 @@
 #  2. Every expansion of a module with a derivation policy passes its result through `referenceDerivationOptInMarker`
 #     right before `runToExprOrFail`, so that the opt-in marker which permitted the derivation is referenced by the
 #     generated code and `-Wunused` does not report its import (kubuszok/kindlings#438).
+#  3. Annotation arguments are read by parameter name with Hearth's `Annotations.parse` (derivation-commons
+#     `AnnotationSupport`), never by position with `Annotations.constructorArguments` /
+#     `decodedConstructorArguments`: positions break with named arguments and defaults, and dropping their `Left`s
+#     made an annotation whose argument could not be evaluated look absent (kubuszok/kindlings#437).
 #
 # Usage (from the repository root): scripts/check-macro-conventions.sh
 # Exits with 1 when a convention is broken, listing the offending lines.
@@ -43,6 +47,17 @@ for module in $(grep -rl --include='*.scala' 'override protected def derivationO
     failed=1
   fi
 done
+
+# 3. annotation arguments by parameter name
+violations=$(grep -rn --include='*.scala' -E 'Annotations\.(decodedC|c)onstructorArguments\(' -- */src/main 2>/dev/null |
+  grep -v -E '^[^:]+:[0-9]+:[[:space:]]*(\*|/\*\*|//)')
+if [ -n "$violations" ]; then
+  echo "Annotation arguments read by position: use AnnotationSupport (getAnnotationStringArg(param, \"name\") & co.)"
+  echo "or Annotations.parse(annotation).flatMap(_.argument[A](\"name\")).flatMap(_.valueOrDefault):"
+  echo "$violations"
+  echo
+  failed=1
+fi
 
 if [ "$failed" -eq 0 ]; then echo "All macro conventions hold."; fi
 exit "$failed"

@@ -80,7 +80,7 @@ trait WriterHandleAsCaseClassRuleImpl {
                   import fieldValue.{Underlying as Field, value as fieldExpr}
                   Log.namedScope(s"Writing field ${wctx.value.prettyPrint}.$fName: ${Type[Field].prettyPrint}") {
                     val nameOverride =
-                      paramsByName.get(fName).flatMap(p => getAnnotationStringArg[configKey](p))
+                      paramsByName.get(fName).flatMap(p => getAnnotationStringArg[configKey](p, "name"))
                     putFieldOf[Field](fieldExpr).map(put => (fName, nameOverride, put))
                   }
                 }

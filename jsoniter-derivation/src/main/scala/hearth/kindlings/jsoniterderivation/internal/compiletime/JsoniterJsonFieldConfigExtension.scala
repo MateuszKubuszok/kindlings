@@ -24,11 +24,21 @@ final class JsoniterJsonFieldConfigExtension extends JsonSchemaConfigExtension {
     val JsonKeyCodecCtor: Type.Ctor1[com.github.plokhotnyuk.jsoniter_scala.core.JsonKeyCodec] =
       Type.Ctor1.of[com.github.plokhotnyuk.jsoniter_scala.core.JsonKeyCodec]
 
-    def stringArg[Ann](anns: List[Expr[Ann]]): Option[String] =
-      anns.headOption
-        .flatMap(ann => Annotations.decodedConstructorArguments(ann))
-        .flatMap(_.headOption.flatMap(_.toOption))
-        .collect { case s: String => s }
+    // Hearth's Annotations.parse reads the argument by parameter name (named/default arguments included); an argument
+    // that cannot be evaluated fails the derivation instead of making the annotation look absent (kindlings#437).
+    def stringArg[Ann](anns: List[Expr[Ann]]): Option[String] = {
+      implicit val StringT: Type[String] = Type.of[String]
+      anns.headOption.map { ann =>
+        Annotations.parse(ann).flatMap(_.argument[String]("name")).flatMap(_.valueOrDefault) match {
+          case Right(value) => value
+          case Left(error)  =>
+            throw new hearth.kindlings.derivation.compiletime.AnnotationSupport.AnnotationArgumentNotEvaluated(
+              ann.plainPrint,
+              List(error)
+            )
+        }
+      }
+    }
 
     // As jsoniter-derivation's CodecMacrosImpl.isJavaEnumType: also Scala 3 enums extending java.lang.Enum
     def isJavaEnum[A: Type]: Boolean = Type[A].isJavaEnum || Type[A] <:< Type.of[java.lang.Enum[?]]

@@ -68,7 +68,7 @@ trait DecoderHandleAsCaseClassRuleImpl {
         case Right(layouts) if fields.nonEmpty =>
           val decodings: List[FieldDecoding] = fields.zip(layouts).map { case ((fName, param), layout) =>
             import param.tpe.Underlying as FieldType
-            val customName = getAnnotationStringArg[xmlName](param)
+            val customName = getAnnotationStringArg[xmlName](param, "name")
             val isOptionField = Type[FieldType] match {
               case IsOption(_) => true
               case _           => false

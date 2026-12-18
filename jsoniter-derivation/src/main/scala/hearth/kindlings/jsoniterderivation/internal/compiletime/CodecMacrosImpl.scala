@@ -337,13 +337,14 @@ trait CodecMacrosImpl
   private[compiletime] def fieldNameOverride(param: Parameter): Option[String] = {
     implicit val FieldNameT: Type[annotations.fieldName] = CTypes.FieldName
     implicit val NamedT: Type[annotations.named] = CTypes.Named
-    getAnnotationStringArg[annotations.fieldName](param).orElse(getAnnotationStringArg[annotations.named](param))
+    getAnnotationStringArg[annotations.fieldName](param, "name")
+      .orElse(getAnnotationStringArg[annotations.named](param, "name"))
   }
 
   /** The `@named` override of an ADT leaf's name, if any. */
   private[compiletime] def namedAnnotationOf[Child: Type]: Option[String] = {
     implicit val NamedT: Type[annotations.named] = CTypes.Named
-    getTypeAnnotationStringArg[annotations.named, Child]
+    getTypeAnnotationStringArg[annotations.named, Child]("name")
   }
 
   /** Whether `A` extends a sealed trait/class, i.e. is an ADT leaf (`alwaysEmitDiscriminator` applies to it). */

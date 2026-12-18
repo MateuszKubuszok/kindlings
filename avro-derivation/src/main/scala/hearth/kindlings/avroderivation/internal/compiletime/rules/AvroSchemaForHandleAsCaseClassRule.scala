@@ -60,10 +60,10 @@ trait AvroSchemaForHandleAsCaseClassRuleImpl {
       implicit val AvroConfigT: Type[AvroConfig] = SfTypes.AvroConfig
 
       // Read class-level annotations
-      val classDoc: Option[String] = getTypeAnnotationStringArg[avroDoc, A]
+      val classDoc: Option[String] = getTypeAnnotationStringArg[avroDoc, A]("doc")
       val isError: Boolean = hasTypeAnnotation[avroError, A]
-      val classProps: List[(String, String)] = getAllTypeAnnotationTwoStringArgs[avroProp, A]
-      val classAliases: List[String] = getAllTypeAnnotationStringArgs[avroAlias, A]
+      val classProps: List[(String, String)] = getAllTypeAnnotationTwoStringArgs[avroProp, A]("key", "value")
+      val classAliases: List[String] = getAllTypeAnnotationStringArgs[avroAlias, A]("alias")
 
       val constructor = caseClass.primaryConstructor
       val fieldsList = constructor.totalParameters.flatten.toList
@@ -82,7 +82,10 @@ trait AvroSchemaForHandleAsCaseClassRuleImpl {
       // Validate: @avroNoDefault and @avroDefault on the same field is a compile error
       fieldsList.collectFirst {
         case (name, param)
-            if hasAnnotationType[avroNoDefault](param) && getAnnotationStringArg[avroDefault](param).isDefined =>
+            if hasAnnotationType[avroNoDefault](param) && getAnnotationStringArg[avroDefault](
+              param,
+              "json"
+            ).isDefined =>
           name
       } match {
         case Some(name) =>
@@ -141,20 +144,20 @@ trait AvroSchemaForHandleAsCaseClassRuleImpl {
             fields
               .parTraverse { case (fName, param) =>
                 import param.tpe.Underlying as Field
-                val nameOverride = getAnnotationStringArg[fieldName](param)
+                val nameOverride = getAnnotationStringArg[fieldName](param, "name")
                 // as avro4s: the @avroDoc of a value class documents the fields of that type (it has no schema of
                 // its own to carry the doc)
-                val fieldDoc = getAnnotationStringArg[avroDoc](param).orElse {
-                  if (Type[Field] <:< Type.of[AnyVal]) getTypeAnnotationStringArg[avroDoc, Field] else None
+                val fieldDoc = getAnnotationStringArg[avroDoc](param, "doc").orElse {
+                  if (Type[Field] <:< Type.of[AnyVal]) getTypeAnnotationStringArg[avroDoc, Field]("doc") else None
                 }
                 val fieldDefault =
                   if (hasAnnotationType[avroNoDefault](param)) None
-                  else getAnnotationStringArg[avroDefault](param)
-                val avroFixedSize = getAnnotationIntArg[avroFixed](param)
+                  else getAnnotationStringArg[avroDefault](param, "json")
+                val avroFixedSize = getAnnotationIntArg[avroFixed](param, "size")
                 val decimalOverride = getScalePrecision(param).map(sp => (sp.precision, sp.scale))
-                val fieldProps = getAllAnnotationTwoStringArgs[avroProp](param)
-                val fieldAliases = getAllAnnotationStringArgs[avroAlias](param)
-                val fieldNamespaceOverride = getAnnotationStringArg[avroNamespace](param)
+                val fieldProps = getAllAnnotationTwoStringArgs[avroProp](param, "key", "value")
+                val fieldAliases = getAllAnnotationStringArgs[avroAlias](param, "alias")
+                val fieldNamespaceOverride = getAnnotationStringArg[avroNamespace](param, "namespace")
                 // The Scala default value, used as the schema default when `AvroConfig.scalaDefaultsInSchema` is on
                 // (unless `@avroDefault`/`@avroNoDefault` decide the default).
                 val scalaDefault: Option[Expr[Any]] =
