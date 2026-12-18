@@ -149,7 +149,7 @@ trait DecoderHandleAsEnumRuleImpl {
               ): Expr[String => A] =
                 Expr.quote { (typeName: String) =>
                   Expr.splice {
-                    dispatchers.foldRight(error(Expr.quote(typeName))) { case (dispatcher, elseExpr) =>
+                    foldElse(dispatchers, error(Expr.quote(typeName))) { case (dispatcher, elseExpr) =>
                       dispatcher(Expr.quote(typeName), dctx.reader, elseExpr)
                     }
                   }
@@ -158,7 +158,8 @@ trait DecoderHandleAsEnumRuleImpl {
               val intDispatchLambda: Expr[Int => A] =
                 Expr.quote { (enumId: Int) =>
                   Expr.splice {
-                    enumIdDispatchers.foldRight(
+                    foldElse(
+                      enumIdDispatchers,
                       Expr.quote(Expr.splice(dctx.reader).decodeError("illegal enum value " + enumId): A)
                     ) { case (dispatcher, elseExpr) =>
                       dispatcher(Expr.quote(enumId), dctx.reader, elseExpr)
@@ -169,7 +170,7 @@ trait DecoderHandleAsEnumRuleImpl {
               def inlineDispatchLambda: Expr[(String, Boolean) => A] =
                 Expr.quote { (typeName: String, afterOpen: Boolean) =>
                   Expr.splice {
-                    inlineDispatchers.foldRight(inlineError) { case (dispatcher, elseExpr) =>
+                    foldElse(inlineDispatchers, inlineError) { case (dispatcher, elseExpr) =>
                       dispatcher(Expr.quote(typeName), dctx.reader, Expr.quote(afterOpen), elseExpr)
                     }
                   }
@@ -240,7 +241,7 @@ trait DecoderHandleAsEnumRuleImpl {
                   (typeName: Expr[String]) => Expr.quote(Expr.splice(leafName) == Expr.splice(typeName))
                 }
                 def anyLeafName(typeName: Expr[String]): Expr[Boolean] =
-                  leafNameChecks.foldRight(Expr(false)) { (check, acc) =>
+                  foldElse(leafNameChecks, Expr(false)) { (check, acc) =>
                     Expr.quote(Expr.splice(check(typeName)) || Expr.splice(acc))
                   }
                 val isLeafName: Expr[String => Boolean] = Expr.quote { (typeName: String) =>
@@ -261,7 +262,7 @@ trait DecoderHandleAsEnumRuleImpl {
                         // user-provided codec re-reads the whole object from a mark: `readWithDiscriminator` below.)
                         val reader = dctx.reader
                         def dispatch(valueLen: Expr[Int]): Expr[A] =
-                          inlineLeaves.foldRight(inlineError) { case ((leafName, decode), elseExpr) =>
+                          foldElse(inlineLeaves, inlineError) { case ((leafName, decode), elseExpr) =>
                             Expr.quote {
                               if (Expr.splice(reader).isCharBufEqualsTo(Expr.splice(valueLen), Expr.splice(leafName)))
                                 Expr.splice(decode(reader, Expr(false)))
@@ -297,7 +298,7 @@ trait DecoderHandleAsEnumRuleImpl {
                         // the leaf names in place - no `String` allocated for the key, no dispatch function.
                         val reader = dctx.reader
                         def dispatch(keyLen: Expr[Int]): Expr[A] =
-                          wrapperLeaves.foldRight(wrapperError(Expr.quote(null: String))) {
+                          foldElse(wrapperLeaves, wrapperError(Expr.quote(null: String))) {
                             case ((leafName, decode), elseExpr) =>
                               Expr.quote {
                                 if (Expr.splice(reader).isCharBufEqualsTo(Expr.splice(keyLen), Expr.splice(leafName)))
@@ -325,7 +326,7 @@ trait DecoderHandleAsEnumRuleImpl {
                             // place (no `String`, no dispatch function).
                             val reader = dctx.reader
                             def dispatch(nameLen: Expr[Int]): Expr[A] =
-                              stringLeaves.foldRight(wrapperError(Expr.quote(null: String))) {
+                              foldElse(stringLeaves, wrapperError(Expr.quote(null: String))) {
                                 case ((leafName, value), elseExpr) =>
                                   Expr.quote {
                                     if (

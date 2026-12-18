@@ -194,9 +194,15 @@ trait DecoderHandleAsEnumRuleImpl {
                           else Expr.splice(unknownExpr)
                         }
 
-                    MIO.pure(childDispatchers.toList.foldRight(errorExpr) { case (dispatcher, elseExpr) =>
-                      dispatcher(typeNameExpr, innerCursorExpr, elseExpr)
-                    })
+                    // not a chain of `else`s as deep as the number of subtypes (see FlatNameDispatch.foldElse)
+                    MIO.pure(
+                      foldElse[(Expr[String], Expr[HCursor], Expr[Any]) => Expr[Any], Any](
+                        childDispatchers.toList,
+                        errorExpr
+                      ) { (dispatcher, elseExpr) =>
+                        dispatcher(typeNameExpr, innerCursorExpr, elseExpr)
+                      }
+                    )
                   }
                   .map(_.build[Any])
               }

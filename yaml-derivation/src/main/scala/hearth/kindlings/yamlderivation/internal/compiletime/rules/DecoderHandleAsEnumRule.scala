@@ -89,9 +89,12 @@ trait DecoderHandleAsEnumRuleImpl {
                 val childDispatchers = childDecoders.toList.map(_.dispatch)
                 // scala-yaml's sum decoder: every subtype is attempted on the node, in order; the first success wins
                 def untagged(nodeExpr: Expr[Node]): Expr[Either[ConstructError, A]] =
-                  childDecoders.toList.foldRight(Expr.quote {
-                    Left(YamlDerivationUtils.cannotParse(Expr.splice(nodeExpr))): Either[ConstructError, A]
-                  }) { (child, elseExpr) =>
+                  foldElse(
+                    childDecoders.toList,
+                    Expr.quote {
+                      Left(YamlDerivationUtils.cannotParse(Expr.splice(nodeExpr))): Either[ConstructError, A]
+                    }
+                  ) { (child, elseExpr) =>
                     Expr.quote(Expr.splice(child.untagged(nodeExpr)).orElse(Expr.splice(elseExpr)))
                   }
                 def dispatchFnMIO: MIO[Expr[((String, Node)) => Either[ConstructError, A]]] =
@@ -111,7 +114,7 @@ trait DecoderHandleAsEnumRuleImpl {
                         ): Either[ConstructError, A]
                       }
 
-                      MIO.pure(childDispatchers.foldRight(errorExpr) { case (dispatcher, elseExpr) =>
+                      MIO.pure(foldElse(childDispatchers, errorExpr) { case (dispatcher, elseExpr) =>
                         dispatcher(typeNameExpr, innerNodeExpr, elseExpr)
                       })
                     }

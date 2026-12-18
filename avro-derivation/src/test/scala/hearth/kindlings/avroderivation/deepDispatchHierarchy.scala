@@ -1,0 +1,110 @@
+package hearth.kindlings.avroderivation
+
+// A sealed trait of one case class and 100 case objects: the derivation dispatches on the subtype's name, and a chain of
+// `else` nested once per subtype made the tree as deep as the number of subtypes (stack overflow in scalac's staging
+// phase at the default stack, see kubuszok/kindlings#409). Plain, mechanically generated source.
+
+sealed trait DeepDispatch
+object DeepDispatch {
+  final case class K1(a: Int) extends DeepDispatch
+  case object O1 extends DeepDispatch
+  case object O2 extends DeepDispatch
+  case object O3 extends DeepDispatch
+  case object O4 extends DeepDispatch
+  case object O5 extends DeepDispatch
+  case object O6 extends DeepDispatch
+  case object O7 extends DeepDispatch
+  case object O8 extends DeepDispatch
+  case object O9 extends DeepDispatch
+  case object O10 extends DeepDispatch
+  case object O11 extends DeepDispatch
+  case object O12 extends DeepDispatch
+  case object O13 extends DeepDispatch
+  case object O14 extends DeepDispatch
+  case object O15 extends DeepDispatch
+  case object O16 extends DeepDispatch
+  case object O17 extends DeepDispatch
+  case object O18 extends DeepDispatch
+  case object O19 extends DeepDispatch
+  case object O20 extends DeepDispatch
+  case object O21 extends DeepDispatch
+  case object O22 extends DeepDispatch
+  case object O23 extends DeepDispatch
+  case object O24 extends DeepDispatch
+  case object O25 extends DeepDispatch
+  case object O26 extends DeepDispatch
+  case object O27 extends DeepDispatch
+  case object O28 extends DeepDispatch
+  case object O29 extends DeepDispatch
+  case object O30 extends DeepDispatch
+  case object O31 extends DeepDispatch
+  case object O32 extends DeepDispatch
+  case object O33 extends DeepDispatch
+  case object O34 extends DeepDispatch
+  case object O35 extends DeepDispatch
+  case object O36 extends DeepDispatch
+  case object O37 extends DeepDispatch
+  case object O38 extends DeepDispatch
+  case object O39 extends DeepDispatch
+  case object O40 extends DeepDispatch
+  case object O41 extends DeepDispatch
+  case object O42 extends DeepDispatch
+  case object O43 extends DeepDispatch
+  case object O44 extends DeepDispatch
+  case object O45 extends DeepDispatch
+  case object O46 extends DeepDispatch
+  case object O47 extends DeepDispatch
+  case object O48 extends DeepDispatch
+  case object O49 extends DeepDispatch
+  case object O50 extends DeepDispatch
+  case object O51 extends DeepDispatch
+  case object O52 extends DeepDispatch
+  case object O53 extends DeepDispatch
+  case object O54 extends DeepDispatch
+  case object O55 extends DeepDispatch
+  case object O56 extends DeepDispatch
+  case object O57 extends DeepDispatch
+  case object O58 extends DeepDispatch
+  case object O59 extends DeepDispatch
+  case object O60 extends DeepDispatch
+  case object O61 extends DeepDispatch
+  case object O62 extends DeepDispatch
+  case object O63 extends DeepDispatch
+  case object O64 extends DeepDispatch
+  case object O65 extends DeepDispatch
+  case object O66 extends DeepDispatch
+  case object O67 extends DeepDispatch
+  case object O68 extends DeepDispatch
+  case object O69 extends DeepDispatch
+  case object O70 extends DeepDispatch
+  case object O71 extends DeepDispatch
+  case object O72 extends DeepDispatch
+  case object O73 extends DeepDispatch
+  case object O74 extends DeepDispatch
+  case object O75 extends DeepDispatch
+  case object O76 extends DeepDispatch
+  case object O77 extends DeepDispatch
+  case object O78 extends DeepDispatch
+  case object O79 extends DeepDispatch
+  case object O80 extends DeepDispatch
+  case object O81 extends DeepDispatch
+  case object O82 extends DeepDispatch
+  case object O83 extends DeepDispatch
+  case object O84 extends DeepDispatch
+  case object O85 extends DeepDispatch
+  case object O86 extends DeepDispatch
+  case object O87 extends DeepDispatch
+  case object O88 extends DeepDispatch
+  case object O89 extends DeepDispatch
+  case object O90 extends DeepDispatch
+  case object O91 extends DeepDispatch
+  case object O92 extends DeepDispatch
+  case object O93 extends DeepDispatch
+  case object O94 extends DeepDispatch
+  case object O95 extends DeepDispatch
+  case object O96 extends DeepDispatch
+  case object O97 extends DeepDispatch
+  case object O98 extends DeepDispatch
+  case object O99 extends DeepDispatch
+  case object O100 extends DeepDispatch
+}

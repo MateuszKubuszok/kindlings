@@ -226,8 +226,10 @@ trait SchemaForMacrosImpl
       * via SfCheckSelfRecordRule, breaking the cycle. After field derivation completes, the main schema lazy val calls
       * setRecordFields on the self-record.
       *
-      * In the cache of an encoder or decoder instance (`inInstanceScope`) it is a `lazy val` (its initializer depends
-      * on nothing recursive): a strict val between the instance's `def`s would make their forward references illegal.
+      * It is a `lazy val` (its initializer depends on nothing recursive), not a strict `val`: a strict val between the
+      * instance's `def`s would make their forward references illegal, and, as every statement evaluated in place does,
+      * it separates the lazy vals around it, so that Hearth's lazy val holders (which keep the definitions in order
+      * around such a statement) would need a holder per subtype and capture one value for each of them again (#409).
       */
     private def selfRecordKey[B: Type]: String =
       if (derivedIgnoringImplicit[B]) s"self-root-record-for-${Type[B].plainPrint}"
@@ -237,9 +239,7 @@ trait SchemaForMacrosImpl
       implicit val SchemaT: Type[Schema] = SfTypes.Schema
       Log.info(s"Registering self-record schema for ${Type[B].prettyPrint}") >> {
         val name = s"selfRecord_${sanitizedTypeName[B]}"
-        if (inInstanceScope)
-          cache.buildCachedWith(selfRecordKey[B], ValDefBuilder.ofLazy[Schema](name))(_ => emptyRecord)
-        else cache.buildCachedWith(selfRecordKey[B], ValDefBuilder.ofVal[Schema](name))(_ => emptyRecord)
+        cache.buildCachedWith(selfRecordKey[B], ValDefBuilder.ofLazy[Schema](name))(_ => emptyRecord)
       }
     }
 

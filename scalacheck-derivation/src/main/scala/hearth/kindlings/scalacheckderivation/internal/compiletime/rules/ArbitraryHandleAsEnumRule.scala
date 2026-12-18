@@ -108,9 +108,7 @@ trait ArbitraryHandleAsEnumRuleImpl { this: ArbitraryMacrosImpl & MacroCommons &
           Expr.quote(_root_.org.scalacheck.Gen.oneOf(Expr.splice(first), Expr.splice(second)))
         case first :: second :: rest =>
           val restGens: Expr[_root_.scala.List[_root_.org.scalacheck.Gen[A]]] =
-            rest.foldRight(Expr.quote(_root_.scala.List.empty[_root_.org.scalacheck.Gen[A]])) { (genExpr, accExpr) =>
-              Expr.quote(Expr.splice(genExpr) :: Expr.splice(accExpr))
-            }
+            balancedListOf[_root_.org.scalacheck.Gen[A]](rest)
           Expr.quote {
             _root_.org.scalacheck.Gen.oneOf(Expr.splice(first), Expr.splice(second), Expr.splice(restGens)*)
           }

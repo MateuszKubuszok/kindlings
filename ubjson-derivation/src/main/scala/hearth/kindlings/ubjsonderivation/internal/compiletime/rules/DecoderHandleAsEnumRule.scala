@@ -138,7 +138,7 @@ trait DecoderHandleAsEnumRuleImpl {
               ): Expr[String => A] =
                 Expr.quote { (typeName: String) =>
                   Expr.splice {
-                    dispatchers.foldRight(buildErrorExpr(Expr.quote(typeName))) { case (dispatcher, elseExpr) =>
+                    foldElse(dispatchers, buildErrorExpr(Expr.quote(typeName))) { case (dispatcher, elseExpr) =>
                       dispatcher(Expr.quote(typeName), dctx.reader, elseExpr)
                     }
                   }
@@ -167,7 +167,8 @@ trait DecoderHandleAsEnumRuleImpl {
                       }
                       val dispatch: Expr[Int => A] = Expr.quote { (id: Int) =>
                         Expr.splice {
-                          ids.foldRight(
+                          foldElse(
+                            ids,
                             Expr.quote(Expr.splice(dctx.reader).decodeError("illegal enum value " + id): A)
                           ) { (value, elseExpr) =>
                             Expr.quote {

@@ -158,9 +158,7 @@ trait DecoderMacrosImpl
               if (helperOpt.isDefined && isMarkedSum[A])
                 Enum.parse[A].toOption.map { enumm =>
                   val entries = decoderSumEntries[A](enumm)
-                  val names = entries.map(_._1).foldRight(Expr.quote(List.empty[String])) { (n, acc) =>
-                    Expr.quote(Expr.splice(Expr(n)) :: Expr.splice(acc))
-                  }
+                  val names = flatListOf(entries.map(entry => Expr(entry._1)))
                   (names, intermediateDecodersExpr(enumm))
                 }
               else None
@@ -987,9 +985,7 @@ trait DecoderMacrosImpl
       implicit val StringT: Type[String] = DTypes.String
       implicit val ListStringT: Type[List[String]] = DTypes.ListString
       transformedNames(names, constructorNames).flatMap { transformed =>
-        val list: Expr[List[String]] = names.foldRight(Expr.quote(List.empty[String])) { (name, acc) =>
-          Expr.quote(Expr.splice(transformed(name)) :: Expr.splice(acc))
-        }
+        val list: Expr[List[String]] = balancedListOf[String](names.map(transformed))
         if (names.isEmpty) MIO.pure(list)
         else {
           val kind = if (constructorNames) "constructor" else "member"
@@ -1322,11 +1318,7 @@ trait DecoderMacrosImpl
   @scala.annotation.nowarn("msg=is never used")
   protected def intermediateDecodersExpr[A: Type](enumm: Enum[A]): Expr[List[Decoder[Any]]] = {
     implicit val DecoderAnyT: Type[Decoder[Any]] = DTypes.DecoderAny
-    implicit val ListDecoderAnyT: Type[List[Decoder[Any]]] = DTypes.ListDecoderAny
-    intermediateDecodersOf(enumm)
-      .foldRight(Expr.quote(List.empty[Decoder[Any]])) { (d, acc) =>
-        Expr.quote(Expr.splice(d) :: Expr.splice(acc))
-      }
+    balancedListOf[Decoder[Any]](intermediateDecodersOf(enumm))
   }
 
   protected def hasIntermediateDecoders[A: Type](enumm: Enum[A]): Boolean = intermediateDecodersOf(enumm).nonEmpty

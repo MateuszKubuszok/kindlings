@@ -95,12 +95,8 @@ trait AvroDecoderHandleAsEnumRuleImpl {
                     val errorExpr: Expr[A] = Expr.quote {
                       AvroDerivationUtils.failedToMatchSubtype(Expr.splice(symbol), Expr.splice(Expr(knownNames)))
                     }
-                    dispatchers.toList.foldRight(errorExpr) { case ((caseNameExpr, childExpr), elseExpr) =>
-                      Expr.quote {
-                        if (Expr.splice(caseNameExpr) == Expr.splice(symbol)) Expr.splice(childExpr)
-                        else Expr.splice(elseExpr)
-                      }
-                    }
+                    // One flat `match`, not an `if` nested once per case (see FlatNameDispatch).
+                    matchOnName[A](symbol, dispatchers.toList, errorExpr)
                   }
               }
           } else {
@@ -128,40 +124,30 @@ trait AvroDecoderHandleAsEnumRuleImpl {
                   deriveDecoderRecursively[ChildType](using dctx.nest[ChildType](dctx.avroValue)).flatMap {
                     decodedExpr =>
                       dctx.getHelper[ChildType].map { helperOpt =>
-                        val dispatch: (Expr[Any], Expr[A]) => Expr[A] = (valueExpr, elseExpr) => {
-                          val thenExpr: Expr[A] = helperOpt match {
-                            case Some(helper) => Expr.quote(Expr.splice(helper(valueExpr, dctx.config)).asInstanceOf[A])
-                            case None         => Expr.quote(Expr.splice(decodedExpr).asInstanceOf[A])
-                          }
-                          Expr.quote {
-                            val record = Expr.splice(valueExpr).asInstanceOf[GenericRecord]
-                            if (Expr.splice(matchNameExpr) == record.getSchema.getName)
-                              Expr.splice(thenExpr)
-                            else
-                              Expr.splice(elseExpr)
-                          }
+                        val thenExpr: Expr[A] = helperOpt match {
+                          case Some(helper) =>
+                            Expr.quote(Expr.splice(helper(dctx.avroValue, dctx.config)).asInstanceOf[A])
+                          case None => Expr.quote(Expr.splice(decodedExpr).asInstanceOf[A])
                         }
-                        (matchNameExpr, dispatch)
+                        (matchNameExpr, thenExpr)
                       }
                   }
                 }
               }
               .map { dispatchers =>
-                val knownNamesExpr: Expr[List[String]] =
-                  dispatchers.toList.map(_._1).foldRight(Expr.quote(List.empty[String])) { (nameExpr, acc) =>
-                    Expr.quote(Expr.splice(nameExpr) :: Expr.splice(acc))
-                  }
-                val errorExpr: Expr[A] = Expr.quote {
-                  val record = Expr.splice(dctx.avroValue).asInstanceOf[GenericRecord]
-                  AvroDerivationUtils.failedToMatchSubtype(
-                    record.getSchema.getName,
-                    Expr.splice(knownNamesExpr)
+                val knownNamesExpr: Expr[List[String]] = flatListOf(dispatchers.toList.map(_._1))
+                // The record name is read once, and one flat `match` dispatches on it (see FlatNameDispatch).
+                ValDefs
+                  .createVal[String](
+                    Expr.quote(Expr.splice(dctx.avroValue).asInstanceOf[GenericRecord].getSchema.getName),
+                    FreshName.FromPrefix("recordName")
                   )
-                }
-
-                dispatchers.toList.foldRight(errorExpr) { case ((_, dispatch), elseExpr) =>
-                  dispatch(dctx.avroValue, elseExpr)
-                }
+                  .use { recordName =>
+                    val errorExpr: Expr[A] = Expr.quote {
+                      AvroDerivationUtils.failedToMatchSubtype(Expr.splice(recordName), Expr.splice(knownNamesExpr))
+                    }
+                    matchOnName[A](recordName, dispatchers.toList, errorExpr)
+                  }
               }
           }
       }

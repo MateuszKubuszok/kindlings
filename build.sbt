@@ -704,7 +704,10 @@ lazy val xmlDerivation = projectMatrix
     libraryDependencies ++= Seq(
       "org.scala-lang.modules" %% "scala-xml" % versions.scalaXml,
       "com.kubuszok" %% "scala-sax-parser" % versions.scalaSaxParser
-    )
+    ),
+    // DeepDispatchSpec derives for 801 subtypes: a few seconds per derivation on an idle machine, more than the default
+    // 5 s (a wall-clock deadline) when the build compiles many modules at once.
+    Test / scalacOptions += "-Xmacro-settings:xmlDerivation.timeout=60s"
   )
 
 lazy val avroDerivation = projectMatrix

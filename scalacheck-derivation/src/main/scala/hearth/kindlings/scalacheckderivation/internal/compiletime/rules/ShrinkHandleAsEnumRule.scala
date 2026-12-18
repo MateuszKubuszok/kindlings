@@ -45,9 +45,7 @@ trait ShrinkHandleAsEnumRuleImpl { this: ShrinkMacrosImpl & MacroCommons & StdEx
             .flatMap { caseShrinks =>
               // Build a list of Shrink[A] for runtime dispatch
               val shrinksListExpr: Expr[List[Shrink[A]]] =
-                caseShrinks.toList.foldRight(Expr.quote(List.empty[Shrink[A]])) { (shrinkExpr, acc) =>
-                  Expr.quote(Expr.splice(shrinkExpr) :: Expr.splice(acc))
-                }
+                balancedListOf[Shrink[A]](caseShrinks.toList)
 
               // Dispatch to the value's case with a real pattern match (see enumOrdinalFn)
               enumOrdinalFn[A](enumData).map { ordinal =>
