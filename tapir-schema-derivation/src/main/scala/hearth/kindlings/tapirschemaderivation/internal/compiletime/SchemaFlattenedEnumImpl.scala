@@ -38,59 +38,51 @@ trait SchemaFlattenedEnumImpl extends SchemaSubtypeFlattening {
     // The subtypes' schemas and names, an intermediate with its own instance as one subtype or (when its instance is a
     // derived sum instance, known at runtime) as its own subtypes.
     def segments(entries: List[SubtypeEntry]): MIO[(Expr[List[Schema[Any]]], Expr[List[String]])] =
-      entries.foldRight(MIO.pure((Expr.quote(Nil: List[Schema[Any]]), Expr.quote(Nil: List[String])))) {
-        case (SubtypeEntry.Leaf(name, tpe), accMIO) =>
-          for {
-            acc <- accMIO
-            schema <- schemaOf(tpe)
-          } yield {
-            val nameExpr = sctx.jsonCfg.resolveConstructorName(name)
-            val accSchemas = acc._1
-            val accNames = acc._2
-            (
-              Expr.quote(Expr.splice(schema) :: Expr.splice(accSchemas)),
-              Expr.quote(Expr.splice(nameExpr) :: Expr.splice(accNames))
-            )
+      entries
+        .foldLeft(MIO.pure(List.empty[(Expr[List[Schema[Any]]], Expr[List[String]])])) { (accMIO, entry) =>
+          accMIO.flatMap { acc =>
+            val fragment: MIO[(Expr[List[Schema[Any]]], Expr[List[String]])] = entry match {
+              case SubtypeEntry.Leaf(name, tpe) =>
+                schemaOf(tpe).map { schema =>
+                  val nameExpr = sctx.jsonCfg.resolveConstructorName(name)
+                  (Expr.quote(List(Expr.splice(schema))), Expr.quote(List(Expr.splice(nameExpr))))
+                }
+              case SubtypeEntry.Intermediate(name, tpe, flattened, inner) =>
+                for {
+                  innerSegments <- segments(inner)
+                  schema <- schemaOf(tpe)
+                } yield {
+                  val nameExpr = sctx.jsonCfg.resolveConstructorName(name)
+                  val innerSchemas = innerSegments._1
+                  val innerNames = innerSegments._2
+                  (
+                    Expr.quote(if (Expr.splice(flattened)) Expr.splice(innerSchemas) else List(Expr.splice(schema))),
+                    Expr.quote(if (Expr.splice(flattened)) Expr.splice(innerNames) else List(Expr.splice(nameExpr)))
+                  )
+                }
+            }
+            fragment.map(_ :: acc)
           }
-        case (SubtypeEntry.Intermediate(name, tpe, flattened, inner), accMIO) =>
-          for {
-            acc <- accMIO
-            innerSegments <- segments(inner)
-            schema <- schemaOf(tpe)
-          } yield {
-            val nameExpr = sctx.jsonCfg.resolveConstructorName(name)
-            val accSchemas = acc._1
-            val accNames = acc._2
-            val innerSchemas = innerSegments._1
-            val innerNames = innerSegments._2
-            (
-              Expr.quote {
-                if (Expr.splice(flattened)) Expr.splice(innerSchemas) ::: Expr.splice(accSchemas)
-                else Expr.splice(schema) :: Expr.splice(accSchemas)
-              },
-              Expr.quote {
-                if (Expr.splice(flattened)) Expr.splice(innerNames) ::: Expr.splice(accNames)
-                else Expr.splice(nameExpr) :: Expr.splice(accNames)
-              }
-            )
-          }
-      }
+        }
+        .map { reversed =>
+          val fragments = reversed.reverse
+          // balanced concatenations, not a chain nested once per subtype (see FlatNameDispatch)
+          implicit val SchemaAnyT: Type[Schema[Any]] = Type.of[Schema[Any]]
+          (balancedConcat[Schema[Any]](fragments.map(_._1)), balancedConcat[String](fragments.map(_._2)))
+        }
 
     // With string encoding, the leaves are written by name, whatever the intermediates' instances (like circe's
     // ConfiguredEnumCodec).
     val leaves = subtypeLeaves(e)
-    val leafSingletons: Option[Expr[List[A]]] =
-      leaves.foldRight(Option(Expr.quote(Nil: List[A]))) { case ((_, leaf), accOpt) =>
+    val leafSingletons: Option[Expr[List[A]]] = {
+      val values = leaves.map { case (_, leaf) =>
         import leaf.Underlying as L
-        for {
-          acc <- accOpt
-          sv <- SingletonValue.parse[L].toEither.toOption
-        } yield Expr.quote(Expr.splice(sv.singletonExpr).asInstanceOf[A] :: Expr.splice(acc))
+        SingletonValue.parse[L].toEither.toOption.map(sv => Expr.quote(Expr.splice(sv.singletonExpr).asInstanceOf[A]))
       }
-    val leafNamesExpr: Expr[List[String]] = leaves.foldRight(Expr.quote(Nil: List[String])) { case ((name, _), acc) =>
-      val nameExpr = sctx.jsonCfg.resolveConstructorName(name)
-      Expr.quote(Expr.splice(nameExpr) :: Expr.splice(acc))
+      if (values.forall(_.isDefined)) Some(balancedListOf[A](values.flatten)) else None
     }
+    val leafNamesExpr: Expr[List[String]] =
+      flatListOf(leaves.map { case (name, _) => sctx.jsonCfg.resolveConstructorName(name) })
 
     segments(flattenedSubtypes(e, sctx.jsonCfg)).flatMap { segs =>
       val subtypesListExpr = segs._1

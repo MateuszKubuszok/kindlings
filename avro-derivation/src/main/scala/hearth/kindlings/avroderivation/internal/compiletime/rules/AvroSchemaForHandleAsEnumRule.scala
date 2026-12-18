@@ -96,11 +96,7 @@ trait AvroSchemaForHandleAsEnumRuleImpl {
               (enumSymbolExpr[ChildType](name, sfctx.config, sfctx.evaluatedConfig), sortPriorityOf[ChildType])
             }
             val sortedSymbols = symbolsWithPriority.sortBy(-_._2).map(_._1)
-            val unorderedSymbolsExpr = sortedSymbols.foldRight(
-              Expr.quote(List.empty[String])
-            ) { (symbol, acc) =>
-              Expr.quote(Expr.splice(symbol) :: Expr.splice(acc))
-            }
+            val unorderedSymbolsExpr = flatListOf(sortedSymbols)
             // scala.Enumeration: the symbols are put in the declaration order (ids) at runtime, as Hearth lists the
             // values of an enumeration by name. (Java enum constants come in declaration order from Hearth.)
             val declaredValues: Option[List[Expr[Any]]] =
@@ -114,9 +110,7 @@ trait AvroSchemaForHandleAsEnumRuleImpl {
             val symbolsListExpr: Expr[List[String]] = declaredValues match {
               case Some(values) =>
                 implicit val AnyT: Type[Any] = AnyType
-                val valuesExpr = values.foldRight(Expr.quote(List.empty[Any])) { (value, acc) =>
-                  Expr.quote(Expr.splice(value) :: Expr.splice(acc))
-                }
+                val valuesExpr = balancedListOf[Any](values)
                 Expr.quote {
                   AvroDerivationUtils.symbolsInDeclarationOrder(
                     Expr.splice(valuesExpr),
@@ -187,16 +181,9 @@ trait AvroSchemaForHandleAsEnumRuleImpl {
                 }
               }
               .map { childSchemas =>
-                val schemasListExpr = childSchemas.toList.foldRight(
-                  Expr.quote(List.empty[Schema])
-                ) { case ((childSchema, _), acc) =>
-                  Expr.quote(Expr.splice(childSchema) :: Expr.splice(acc))
-                }
-                val prioritiesListExpr = childSchemas.toList.foldRight(
-                  Expr.quote(List.empty[Int])
-                ) { case ((_, priority), acc) =>
-                  Expr.quote(Expr.splice(Expr(priority)) :: Expr.splice(acc))
-                }
+                val schemasListExpr = balancedListOf[Schema](childSchemas.toList.map(_._1))
+                implicit val IntT: Type[Int] = Type.of[Int]
+                val prioritiesListExpr = balancedListOf[Int](childSchemas.toList.map(c => Expr(c._2)))
                 // as avro4s: by descending @avroSortPriority, then by the subtypes' full names (known only at runtime,
                 // since they depend on the config's namespace and on @avroName/@avroNamespace)
                 Expr.quote {

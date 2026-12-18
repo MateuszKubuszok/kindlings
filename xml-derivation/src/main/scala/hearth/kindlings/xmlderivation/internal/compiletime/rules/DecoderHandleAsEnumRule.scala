@@ -50,9 +50,7 @@ trait DecoderHandleAsEnumRuleImpl {
         case Some(cfg)      => Expr(subtypes.map(_.nameWith(cfg)))
         case None if custom => Expr(subtypes.flatMap(_.customName))
         case None           =>
-          subtypes.foldRight(Expr.quote(List.empty[String])) { (subtype, acc) =>
-            Expr.quote(Expr.splice(nameExprOf[A](subtype, config)) :: Expr.splice(acc))
-          }
+          balancedListOf(subtypes.map(subtype => nameExprOf[A](subtype, config)))
       }
     }
 
@@ -131,11 +129,9 @@ trait DecoderHandleAsEnumRuleImpl {
               // With a configuration only known at runtime the names are transformed by its `constructorNameMapper`
               val namesListExpr: Expr[List[String]] = namesListOf[A](subtypes, dctx.config)
               val decodersListExpr: Expr[List[scala.xml.Elem => Either[XmlDecodingError, Any]]] =
-                childDecoderExprs.foldRight(
-                  Expr.quote(List.empty[scala.xml.Elem => Either[XmlDecodingError, Any]])
-                ) { (decoder, acc) =>
-                  Expr.quote(Expr.splice(decoder) :: Expr.splice(acc))
-                }
+                balancedListOf[scala.xml.Elem => Either[XmlDecodingError, Any]](childDecoderExprs)(
+                  Type.of[scala.xml.Elem => Either[XmlDecodingError, Any]]
+                )
 
               hasDiscriminator match {
                 case Some(true) =>
@@ -276,24 +272,29 @@ trait DecoderHandleAsEnumRuleImpl {
               ): Either[XmlDecodingError, A]
             }
             // (the singletons are created here, in the scope of the cached def)
-            subtypes.foldRight(MIO.pure(unknown)) { (subtype, otherwiseMIO) =>
-              import subtype.tpe.Underlying as Leaf
-              otherwiseMIO.flatMap { otherwise =>
-                Expr.singletonOf[Leaf] match {
-                  case Some(singleton) =>
-                    // (not typed as the leaf: an `Enumeration` value has the type of all its values)
-                    val value: Expr[A] = singleton.asInstanceOf[Expr[A]]
-                    MIO.pure(Expr.quote {
-                      if (Expr.splice(name) == Expr.splice(nameExprOf[A](subtype, config)))
-                        Right(Expr.splice(value)): Either[XmlDecodingError, A]
-                      else Expr.splice(otherwise)
-                    })
-                  case None =>
-                    val err = DecoderDerivationError.SingletonDisappeared(Type[Leaf].prettyPrint)
-                    Log.error(err.message) >> MIO.fail(err)
-                }
+            subtypes
+              .foldLeft(MIO.pure(List.empty[(Expr[String], Expr[Either[XmlDecodingError, A]])])) {
+                (casesMIO, subtype) =>
+                  import subtype.tpe.Underlying as Leaf
+                  casesMIO.flatMap { cases =>
+                    Expr.singletonOf[Leaf] match {
+                      case Some(singleton) =>
+                        // (not typed as the leaf: an `Enumeration` value has the type of all its values)
+                        val value: Expr[A] = singleton.asInstanceOf[Expr[A]]
+                        MIO.pure(
+                          (
+                            nameExprOf[A](subtype, config),
+                            Expr.quote(Right(Expr.splice(value)): Either[XmlDecodingError, A])
+                          ) :: cases
+                        )
+                      case None =>
+                        val err = DecoderDerivationError.SingletonDisappeared(Type[Leaf].prettyPrint)
+                        Log.error(err.message) >> MIO.fail(err)
+                    }
+                  }
               }
-            }
+              // one flat `match`, not an `if` nested once per subtype (see FlatNameDispatch)
+              .map(cases => matchOnName[Either[XmlDecodingError, A]](name, cases.reverse, unknown))
           } >> dctx.getEnumFromNameHelper[A].flatMap {
             case Some(helper) => MIO.pure(helper)
             case None         => MIO.fail(new RuntimeException(s"No enum name helper for ${Type[A].prettyPrint}"))
