@@ -96,6 +96,12 @@ All methods take an implicit/using `AvroConfig` parameter (defaults to `AvroConf
 
 `AvroEncoder[A]` extends `AvroSchemaFor[A]` and `AvroDecoder[A]` extends `AvroSchemaFor[A]`, so every encoder and decoder also provides the Avro schema.
 
+With both an `AvroEncoder[B]` and an `AvroDecoder[B]` of a field's type in scope (two `given`s, or
+`derives AvroEncoder, AvroDecoder` on `B`), there are two `AvroSchemaFor[B]` instances. The field's schema is then the
+one of the encoder, or of the decoder when there is no encoder, so that the record's schema matches the values these
+instances write and read. Up to 0.4.1 such a field's schema was derived structurally instead, and the write failed with a
+`ClassCastException`.
+
 ## Configuration
 
 All derivation methods accept an implicit `AvroConfig`:
@@ -166,6 +172,11 @@ All annotations are in the `hearth.kindlings.avroderivation.annotations` package
 ```scala
 import hearth.kindlings.avroderivation.annotations._
 ```
+
+Annotation arguments are read during compilation, so they have to be literals or constants: a `final val` with a literal
+value (`final val Namespace = "com.example"`, also from the module being compiled) or a `val` of a module compiled
+earlier. An argument that cannot be read fails the derivation with "The arguments of ... could not be evaluated at
+compile time" (up to 0.4.1 the annotation was silently ignored).
 
 ### Field and type naming
 

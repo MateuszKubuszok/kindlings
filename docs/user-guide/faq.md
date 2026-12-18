@@ -134,6 +134,32 @@ implicit macro (yours or a library's) threw an exception while Kindlings searche
 contains the exception. Kindlings stops there instead of deriving `X` structurally, which could silently change the
 result. (On Scala 2 the compiler reports the exception itself.)
 
+## Why does a derivation fail with "The implicit search for X is ambiguous"?
+
+Kindlings uses your instance for a field when implicit search finds one. When it finds more than one matching instance
+(two `given Encoder[Tag]` in scope, say), none of them can be used. Up to 0.4.1 Kindlings then derived the type
+structurally, silently ignoring all of them. Now the derivation fails, and the message lists the instances that
+matched: keep the one you want in scope. On Scala 2 the compiler reports such an ambiguity itself
+("ambiguous implicit values").
+
+Avro is the exception for one common case: `AvroEncoder` and `AvroDecoder` both extend `AvroSchemaFor`, so a field type
+with one of each (two `given`s, or `derives AvroEncoder, AvroDecoder`) has two schemas in scope. The schema of the
+encoder is used then (see [Avro derivation](avro-derivation.md#type-hierarchy)).
+
+## Why does a derivation fail with "The arguments of @X(...) could not be evaluated at compile time"?
+
+Annotations such as `@fieldName` or `@avroNamespace` are read during compilation, so their arguments must be values
+the macro can compute: literals, `final val` constants with a literal value (also from the module being compiled), or
+`val`s of modules compiled earlier (from a JAR or another sbt project). A plain `val` of the module being compiled is
+not available yet. Up to 0.4.1 such an annotation was silently ignored, and the field or type kept its default name;
+now the derivation fails. Make the constant a `final val` without a type annotation:
+
+```scala
+object Names {
+  final val OrderId = "order_id" // not `val OrderId = ...`, nor `final val OrderId: String = ...`
+}
+```
+
 ## Why does Scala 3 crash with "missing outer accessor in class X"?
 
 A Hearth bug, fixed after Kindlings 0.4.0 (in the Hearth version after 0.4.5): deriving for a sealed trait declared
@@ -216,6 +242,7 @@ runtime (or in tests).
 | `hearth.kindlings.*` | Everything not listed in the tables below: the public API (type classes, companions, configuration, extension methods), `jsoniterjson`, `tapiropenapijsoniter` (including its hand-written `internal` codecs), the parser runtime with its `catseffect` and `streams` engines, etc. |
 | `hearth.kindlings.*.internal.runtime` | Helpers and factories that macro-generated code calls |
 | `hearth.kindlings.*.annotations` | Annotations such as `@fieldName` or `@transientField`. The macros read them during compilation, but some generated code also creates them at runtime (e.g. a derived Tapir `Schema` creates jsoniter's `@named`, and Avro derivation creates `@avroSortPriority`) |
+| `hearth.kindlings.*.policy` | The opt-in markers of the [derivation policy](derivation-policy.md). Code derived where an imported marker permitted it refers to the marker, so that `-Wunused` does not report the import |
 
 ### Used at runtime, but probably only in tests
 
@@ -239,7 +266,7 @@ The `internal.compiletime` packages of these modules are still compile-time only
 | `hearth.kindlings.macros.compiletime` | `kindlings-macro-commons` (whole artifact) | utilities shared by `di`, `mock` and `optics` |
 | `hearth.kindlings.jsonschemaconfigs` | `kindlings-json-schema-config-macro-providers` (whole artifact) | lets Tapir Schema derivation find Circe / Jsoniter configuration |
 | `META-INF/services/hearth.*` | integration modules, `kindlings-circe-derivation`, `kindlings-jsoniter-derivation` | macro extensions, which the compiler loads with `ServiceLoader` during macro expansion |
-| `hearth.kindlings.*.debug`, `hearth.kindlings.*.policy` | every derivation / macro module | implicit markers that you import to [log](debugging.md) or [allow](derivation-policy.md) derivation. The macros look them up during compilation. They are tiny, so remove them only if your code never refers to the marker values (some code assigns one to a `val` to keep `-Wunused` quiet) |
+| `hearth.kindlings.*.debug` | every derivation / macro module | implicit markers that you import to [log](debugging.md) derivation. The macros look them up during compilation |
 
 `kindlings-refined-integration`, `kindlings-iron-integration`, `kindlings-neotype-integration` and
 `kindlings-newtype-integration` contain nothing but compile-time code. `kindlings-cats-integration` also has a small

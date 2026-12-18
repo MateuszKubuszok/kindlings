@@ -70,11 +70,13 @@ Pure, unit-tested helpers live in the `DerivationPolicy` companion: `parseMode`,
    override protected def derivationPolicyTypeClassName: String = "Foo"
    override protected def derivationOptInImportHint: String =
      "import hearth.kindlings.foo.policy.allowDerivationForFoo"
-   override protected def isDerivationOptInMarkerInScope: Boolean = {
+   override protected def derivationOptInMarker: Option[Expr_??] = {
      implicit val AllowDerivation: Type[Foo.AllowDerivation] = Types.AllowDerivation
-     Expr.summonImplicit[Foo.AllowDerivation].isDefined
+     Expr.summonImplicit[Foo.AllowDerivation].toOption.map(_.as_??)
    }
    ```
+
+   Return the summoned marker, not only whether there is one: the generated code has to refer to it (step 6).
 
    For a multi-method / multi-entrypoint module (codec = encoder + decoder), the type class name is the user-facing
    name; mix `DerivationPolicy` into whichever `*MacrosImpl` owns the structural rules.
@@ -121,6 +123,22 @@ Pure, unit-tested helpers live in the `DerivationPolicy` companion: `parseMode`,
    `*`-kinded `Rules(...)` chain, so instead call `enforceDerivationPolicyOrAbort(<InstanceType>.prettyPrint)` once at
    the top of each `deriveXxx[F]` entry point (right after `val macroName = ...`), where the type-class instance `Type`
    is available for a good message.
+
+
+6. **Reference the opt-in marker from every expansion**: pass each entry point's result through
+   `referenceDerivationOptInMarker` right before `runToExprOrFail`:
+
+   ```scala
+   mio
+     .map(referenceDerivationOptInMarker(_))
+     .runToExprOrFail(macroName, ...)
+   ```
+
+   When the marker permitted the derivation it becomes `{ val _ = marker; result }`. A marker that only the macro
+   summons is not a use to `-Wunused`, which then reports the import (or the local or private `given`) bringing it into
+   scope, and fails `-Werror` builds (kubuszok/kindlings#438). `scripts/check-macro-conventions.sh` (CI) checks every
+   `runToExprOrFail` of a module that overrides `derivationOptInMarker`. The generated code refers to the `policy`
+   package at runtime, so the FAQ lists it among the runtime packages.
 
 ## List encoding gotcha (`allowedScopes`)
 

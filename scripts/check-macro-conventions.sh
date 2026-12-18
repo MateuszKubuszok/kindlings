@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Checks conventions of the derivation macros that the compiler cannot check, each of which once made a derivation
+# silently do something else than the user asked for:
+#
+#  1. A "use implicit when available" rule searches for the user's instance with `summonUserInstance` /
+#     `summonUserInstanceOrFail` (derivation-commons `UserInstances`), never with a bare `summonExprIgnoring`: these
+#     fail the derivation when the search was ambiguous or a candidate's macro crashed, where a bare search would
+#     derive the type instead and silently ignore the user's instances (kubuszok/kindlings#435). A search that only
+#     asks whether an instance exists (`...summonExprIgnoring(...).toEither.isRight`) is allowed.
+#  2. Every expansion of a module with a derivation policy passes its result through `referenceDerivationOptInMarker`
+#     right before `runToExprOrFail`, so that the opt-in marker which permitted the derivation is referenced by the
+#     generated code and `-Wunused` does not report its import (kubuszok/kindlings#438).
+#
+# Usage (from the repository root): scripts/check-macro-conventions.sh
+# Exits with 1 when a convention is broken, listing the offending lines.
+set -u
+failed=0
+
+# 1. user-instance searches in "use implicit" rules
+violations=$(grep -rn --include='*UseImplicit*.scala' 'summonExprIgnoring(' -- */src/main 2>/dev/null |
+  grep -v '\.toEither\.isRight' |
+  grep -v -E '^[^:]+:[0-9]+:[[:space:]]*(\*|/\*\*|//)')
+if [ -n "$violations" ]; then
+  echo "A \"use implicit\" rule searches with summonExprIgnoring: use summonUserInstanceOrFail (or summonUserInstance and"
+  echo "handle UserInstanceSearch.Ambiguous / Crashed), see derivation-commons UserInstances:"
+  echo "$violations"
+  echo
+  failed=1
+fi
+
+# 2. the opt-in marker is referenced by every expansion of a module with a derivation policy
+for module in $(grep -rl --include='*.scala' 'override protected def derivationOptInMarker' -- */src/main 2>/dev/null |
+  cut -d/ -f1 | sort -u); do
+  missing=$(grep -rn --include='*.scala' -B1 '^[[:space:]]*\.runToExprOrFail(' -- "$module/src/main" |
+    awk '
+      /\.runToExprOrFail\(/ { if (prev !~ /referenceDerivationOptInMarker/) print; prev = ""; next }
+      { prev = $0 }
+    ')
+  if [ -n "$missing" ]; then
+    echo "$module: runToExprOrFail without .map(referenceDerivationOptInMarker(_)) right before it:"
+    echo "$missing"
+    echo
+    failed=1
+  fi
+done
+
+if [ "$failed" -eq 0 ]; then echo "All macro conventions hold."; fi
+exit "$failed"

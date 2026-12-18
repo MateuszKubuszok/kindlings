@@ -43,6 +43,18 @@ jobs:
       - name: Compare published packages with the FAQ tables
         run: scala-cli run scripts/check-runtime-packages.scala
 
+  check-macro-conventions:
+
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.action != 'labeled' # run for 'opened', 'reopened' and 'synchronize'
+
+    name: Check the conventions of the derivation macros
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check user-instance searches and opt-in marker references
+        run: scripts/check-macro-conventions.sh
+
   check-snippets:
 
     runs-on: ubuntu-latest

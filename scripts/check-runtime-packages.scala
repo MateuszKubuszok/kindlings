@@ -59,7 +59,7 @@ def isPublished(moduleName: String): Boolean =
 val artifactsIgnoredInTestClasses: Set[String] = Set.empty
 
 // Test classes that call compile-time-only APIs directly, rather than through a macro: unit tests of the macro
-// internals, and code that refers to an opt-in marker value on purpose (to keep `-Wunused` quiet).
+// internals.
 val specsCallingCompileTimeApisDirectly: Set[String] = Set(
   "hearth.kindlings.derivation.compiletime.DerivationErrorRenderingSpec",
   "hearth.kindlings.derivation.compiletime.DerivationPolicySpec",
@@ -67,8 +67,7 @@ val specsCallingCompileTimeApisDirectly: Set[String] = Set(
   "hearth.kindlings.derivation.compiletime.UserInstancesSpec",
   "hearth.kindlings.derivation.compiletime.ValueTypeIntegrationHintsSpec",
   "hearth.kindlings.di.WiringGraphSpec",
-  "hearth.kindlings.tapirschemaderivation.internal.compiletime.PreferSchemaConfigHintSpec",
-  "hearth.kindlings.policytest.viaimport.ImportedInstances"
+  "hearth.kindlings.tapirschemaderivation.internal.compiletime.PreferSchemaConfigHintSpec"
 )
 
 // Published packages

@@ -88,6 +88,10 @@ import hearth.kindlings.fastshowpretty.policy.allowDerivationForFastShowPretty
 // now FastShowPretty.derived[...] is allowed in this scope
 ```
 
+A local or private `given`/`implicit val` of the marker type works the same way. The code derived where the marker
+permitted it refers to the marker, so `-Wunused` does not report the import (or the local or private definition) as
+unused. Up to 0.4.1 it did, and builds with `-Werror` needed a workaround such as `val _ = allowDerivationFor...`.
+
 Set `optInByImport=false` if you want `allowedScopes` to be the *only* way in.
 
 ## Worked example

@@ -162,6 +162,8 @@ Mix in `hearth.kindlings.derivation.compiletime.DerivationPolicy` (next to `Deri
 (polymorphic HKT entry points use `enforceDerivationPolicyOrAbort` instead). Full recipe:
 `docs/contributing/kindlings-derivation-policy/SKILL.md`. The build switch is `<namespace>.policy.enabled=opt-in`
 with `<namespace>.policy.allowedScopes=<fqn>[;<fqn>]` and `<namespace>.policy.optInByImport=true|false`.
+Every entry point passes its result through `referenceDerivationOptInMarker` right before `runToExprOrFail`, so that an
+imported marker is not reported by `-Wunused` (kubuszok/kindlings#438; checked by `scripts/check-macro-conventions.sh`).
 
 ## REQ-10: Error aggregation and reporting
 
@@ -227,6 +229,24 @@ enum rules skill for the pattern.
 
 Run `sbt --client "yourModule/clean ; yourModule3/clean ; test-jvm-2_13 ; test-jvm-3"` and
 verify zero warnings from macro-expanded code.
+
+## REQ-13: Never fall back to derivation silently
+
+A derivation must never quietly do something else than what the user's code says. Two known ways it did:
+
+- **User instances.** Search for the user's instance with `summonUserInstanceOrFail` (or `summonUserInstance`,
+  handling `UserInstanceSearch.Ambiguous` and `Crashed`) from derivation-commons `UserInstances`, never with a bare
+  `summonExprIgnoring(...).toEither`: an ambiguous search (two instances in scope) or a crashed candidate is not "no
+  instance", and deriving the type then ignores what the user provided (kubuszok/kindlings#435). Mix `UserInstances`
+  into the macro bundle. When a type class extends another one (Avro's `AvroEncoder`/`AvroDecoder` extend
+  `AvroSchemaFor`), an encoder and a decoder in scope make the parent's search ambiguous: resolve that from the
+  subtype instances, as `AvroSchemaForUseImplicitWhenAvailableRule` does, instead of failing. Test it on Scala 3 (on
+  Scala 2 the compiler reports the ambiguity itself, which `compileErrors` cannot capture). Checked by
+  `scripts/check-macro-conventions.sh`.
+- **Annotation arguments.** Read them only through derivation-commons `AnnotationSupport`: an argument that cannot be
+  evaluated at compile time (a `val` of the module being compiled) fails the derivation there, instead of making the
+  annotation look absent (kubuszok/kindlings#437). Never call `Annotations.decodedConstructorArguments` and drop its
+  `Left`s yourself.
 
 ## Test file organization
 
