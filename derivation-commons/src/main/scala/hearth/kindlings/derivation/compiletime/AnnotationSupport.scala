@@ -45,31 +45,43 @@ trait AnnotationSupport { this: MacroCommons & StdExtensions =>
 
   // ----- Literal extraction from annotation constructor arguments (shared) -----
 
-  private def decodedArgs[Ann](annotation: Expr[Ann]): List[Either[String, Any]] =
-    Annotations.decodedConstructorArguments(annotation).getOrElse(Nil)
+  /** The values of the annotation's constructor arguments, evaluated at compile time.
+    *
+    * An argument which cannot be evaluated (e.g. a `val` of the module being compiled) is an error, thrown as
+    * [[AnnotationSupport.AnnotationArgumentNotEvaluated]] (which `MIO` turns into a failed derivation): returning
+    * `None` would make the annotation look absent, and the derivation would silently ignore it
+    * (kubuszok/kindlings#437).
+    */
+  private def decodedArgs[Ann](annotation: Expr[Ann]): List[Any] = {
+    val args = Annotations.decodedConstructorArguments(annotation).getOrElse(Nil)
+    args.collect { case Left(error) => error } match {
+      case Nil    => args.collect { case Right(value) => value }
+      case errors => throw new AnnotationSupport.AnnotationArgumentNotEvaluated(annotation.plainPrint, errors)
+    }
+  }
 
   protected def extractStringLiteralFromAnnotation[Ann](annotation: Expr[Ann]): Option[String] =
     decodedArgs(annotation) match {
-      case List(Right(value: String)) => Some(value)
-      case _                          => None
+      case List(value: String) => Some(value)
+      case _                   => None
     }
 
   protected def extractIntLiteralFromAnnotation[Ann](annotation: Expr[Ann]): Option[Int] =
     decodedArgs(annotation) match {
-      case List(Right(value: Int)) => Some(value)
-      case _                       => None
+      case List(value: Int) => Some(value)
+      case _                => None
     }
 
   protected def extractTwoStringLiteralsFromAnnotation[Ann](annotation: Expr[Ann]): Option[(String, String)] =
     decodedArgs(annotation) match {
-      case List(Right(v1: String), Right(v2: String)) => Some((v1, v2))
-      case _                                          => None
+      case List(v1: String, v2: String) => Some((v1, v2))
+      case _                            => None
     }
 
   protected def extractTwoIntLiteralsFromAnnotation[Ann](annotation: Expr[Ann]): Option[(Int, Int)] =
     decodedArgs(annotation) match {
-      case List(Right(v1: Int), Right(v2: Int)) => Some((v1, v2))
-      case _                                    => None
+      case List(v1: Int, v2: Int) => Some((v1, v2))
+      case _                      => None
     }
 
   // ----- Public API (signatures unchanged; call sites unaffected) -----
@@ -106,4 +118,15 @@ trait AnnotationSupport { this: MacroCommons & StdExtensions =>
 
   final def getAllTypeAnnotationTwoStringArgs[Ann: Type, A: Type]: List[(String, String)] =
     findAllTypeAnnotationsOfType[Ann, A].flatMap(extractTwoStringLiteralsFromAnnotation)
+}
+
+object AnnotationSupport {
+
+  /** An annotation whose argument cannot be evaluated at compile time: the derivation cannot honour it. */
+  final class AnnotationArgumentNotEvaluated(annotation: String, errors: List[String])
+      extends RuntimeException(
+        s"The arguments of $annotation could not be evaluated at compile time, so the annotation cannot be used: " +
+          s"${errors.mkString("; ")}. Use a literal, or a constant from a module compiled before this one."
+      )
+      with scala.util.control.NoStackTrace
 }
