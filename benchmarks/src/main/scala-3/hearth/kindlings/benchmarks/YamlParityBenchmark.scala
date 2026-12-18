@@ -23,11 +23,15 @@ final case class YamlSettings(
     tags: List[String] = Nil,
     private val secret: String = "s"
 )
+object YamlSettings {
+  // derived in the companion object, where the private field is accessible (elsewhere it is a compile error)
+  val kindlingsEncoder: YamlEncoder[YamlSettings] = KindlingsYamlEncoder.derived[YamlSettings]
+}
 
 object KindlingsYamlParityInstances {
   val registryEncoder: YamlEncoder[YamlRegistry] = KindlingsYamlEncoder.derived[YamlRegistry]
   val registryDecoder: YamlDecoder[YamlRegistry] = KindlingsYamlDecoder.derived[YamlRegistry]
-  val settingsEncoder: YamlEncoder[YamlSettings] = KindlingsYamlEncoder.derived[YamlSettings]
+  val settingsEncoder: YamlEncoder[YamlSettings] = YamlSettings.kindlingsEncoder
   val settingsDecoder: YamlDecoder[YamlSettings] = KindlingsYamlDecoder.derived[YamlSettings]
 }
 

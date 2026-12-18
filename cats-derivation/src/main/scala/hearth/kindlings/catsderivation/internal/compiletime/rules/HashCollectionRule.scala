@@ -6,8 +6,8 @@ import hearth.fp.effect.*
 import hearth.fp.syntax.*
 import hearth.std.*
 
-/** A collection field hashed element by element (it is not a sealed hierarchy: `::` has a `private[scala]` field,
-  * which a derivation never reads).
+/** A collection field hashed element by element (it is not a sealed hierarchy: `::` has a `private[scala]` field, which
+  * a derivation never reads).
   */
 @scala.annotation.nowarn("msg=is never used")
 trait HashCollectionRuleImpl {
