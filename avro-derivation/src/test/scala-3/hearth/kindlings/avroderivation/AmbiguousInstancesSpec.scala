@@ -23,8 +23,8 @@ object SeparateCodecs {
 }
 
 /** Scala 3 only: on Scala 2 the compiler itself reports an ambiguous implicit found by a macro's search (even a silent
-  * one) as "ambiguous implicit values", which fails the compilation before the derivation can, and which `compileErrors`
-  * cannot capture.
+  * one) as "ambiguous implicit values", which fails the compilation before the derivation can, and which
+  * `compileErrors` cannot capture.
   */
 final class AmbiguousInstancesSpec extends MacroSuite {
 
