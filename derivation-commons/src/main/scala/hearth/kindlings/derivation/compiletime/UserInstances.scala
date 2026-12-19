@@ -46,13 +46,17 @@ trait UserInstances { this: MacroCommons & DerivationPolicy =>
     final case class Ambiguous[Inst](reason: String) extends UserInstanceSearch[Inst]
   }
 
+  private def isAmbiguous(result: SummoningResult[?]): Boolean = result match {
+    case SummoningResult.Ambiguous(_) => true
+    case _                            => false
+  }
+
   /** Summons `Inst`, ignoring `ignored` (the module's own auto-derivation implicits). */
   protected def summonUserInstance[Inst: Type](ignored: Seq[UntypedMethod]): UserInstanceSearch[Inst] = {
     val result = Type[Inst].summonExprIgnoring(ignored*)
     result.toEither match {
-      case Right(instance) => UserInstanceSearch.Found(instance)
-      case Left(message) if result.fold(_ => false, _ => true, _ => false, _ => false) => // ambiguous
-        UserInstanceSearch.Ambiguous(result.reason.getOrElse(message))
+      case Right(instance)                      => UserInstanceSearch.Found(instance)
+      case Left(message) if isAmbiguous(result) => UserInstanceSearch.Ambiguous(result.reason.getOrElse(message))
       // On Scala 2 the reason is computed by repeating the search, and it never tells a crashed candidate (the silent
       // search reports it as found, and the compiler reports the exception where it is used): it is not asked for.
       case Left(message) if Environment.isScala3 && result.isCandidateMacroFailure =>

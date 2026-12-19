@@ -44,7 +44,7 @@ trait CaseFieldValuesSupport { this: MacroCommons =>
     else {
       val typeName = Type.plainPrint[A]
       val fields = inaccessible.map(field => declaredFieldName(field.name)).distinct
-      val (visibility, where) = accessOf[A](inaccessible.head, typeName)
+      val (visibility, where) = accessOf(inaccessible.head, typeName)
       val names = fields.map(name => s"`$name`").mkString(", ")
       val (fieldWord, isWord) = if (fields.sizeIs == 1) ("field", "is") else ("fields", "are")
       Some(
@@ -110,22 +110,22 @@ trait CaseFieldValuesSupport { this: MacroCommons =>
     enforceAccessibleCaseFieldsOrAbort(using ctor.apply[Any, Any])
   }
 
-  /** On Scala 2 the case accessor of a non-public case field `b` is the synthetic `b$access$N`. */
+  /** On Scala 2 the case accessor of a non-public case field `b` is the synthetic `b$access$N` (its visibility is
+    * reported as the declared field's, but not its name).
+    */
   private def declaredFieldName(name: String): String = name.indexOf("$access$") match {
     case -1    => name
     case index => name.substring(0, index)
   }
 
-  /** The field's visibility, and where it is accessible. The declared `val` decides: on Scala 2 the case accessor of a
-    * non-public field is a public synthetic method.
+  /** The field's visibility as written (Hearth's `visibilityString`: on Scala 2 too the declared one, not the public
+    * synthetic accessor's), and where it is accessible.
     */
-  private def accessOf[A: Type](caseField: Method, typeName: String): (String, String) = {
-    val declared = Type[A].unsortedMethodsNamed(declaredFieldName(caseField.name)).headOption.getOrElse(caseField)
-    (declared.privateWithin, declared.protectedWithin) match {
-      case (Some(scope), _)          => (s"private[$scope]", s"inside `$scope`")
-      case (_, Some(scope))          => (s"protected[$scope]", s"inside `$scope`")
-      case _ if declared.isProtected => ("protected", s"inside $typeName or its companion object")
-      case _                         => ("private", s"inside $typeName or its companion object")
+  private def accessOf(caseField: Method, typeName: String): (String, String) = {
+    val visibility = caseField.visibilityString
+    caseField.privateWithin.orElse(caseField.protectedWithin) match {
+      case Some(scope) => (visibility, s"inside `$scope`")
+      case None        => (visibility, s"inside $typeName or its companion object")
     }
   }
 }
