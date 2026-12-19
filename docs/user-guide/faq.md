@@ -122,11 +122,14 @@ Since the release after 0.4.0, Kindlings (circe and jsoniter-scala derivation) c
 the instances of the field type's type arguments that have none (`Item`, or the type being derived for a recursive
 type) and passes them to your instance. It does not complete instances that need another type class
 (`Encoder.AsObject[A]`, `Show[A]`) or instances of types that are not type arguments of the field's type
-(`Encoder[List[A]]`). Avro derivation uses such an instance too since 0.4.1: the compiler
-completes it with `AvroEncoder.derived[Item]` (an `AvroEncoder[Page[Item]]` field then gets your instance's schema
-instead of a derived `Page__Item` record). On Scala 2.13 that completion currently crashes the compiler (`Error while
-emitting ...: key not found: value sch`). For all of these, and on 0.4.0, put the nested instances in scope as values
-before deriving:
+(`Encoder[List[A]]`). Avro derivation uses such an instance too since 0.4.1 (`AvroEncoder[Page[A]]`,
+`AvroDecoder[Page[A]]`, `AvroSchemaFor[Page[A]]`; an `AvroEncoder[Page[Item]]` field then gets your instance's schema
+instead of a derived `Page__Item` record): on Scala 3 the compiler completes it with the implicit
+`AvroEncoder.derived[Item]`, on Scala 2.13 Kindlings completes it as described above, with the instances of the
+derivation being built (0.4.1 crashed the Scala 2.13 compiler there: `Error while emitting ...: key not found: value
+sch`). To read the schema of such an encoder (or decoder), a schema derivation passes it instances that only carry the
+derived schemas. For instances that are not completed, and on 0.4.0, put the nested instances in scope as values before
+deriving:
 
 ```scala
 implicit val item: Encoder[Item] = KindlingsEncoder.derived[Item]

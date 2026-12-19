@@ -359,14 +359,4 @@ final class AvroScala3Spec extends MacroSuite {
       decoded ==> original
     }
   }
-
-  // kubuszok/kindlings#439 (5). Only here: on Scala 2.13 the same code (also with the released 0.4.1) crashes the
-  // compiler's back end ("Error while emitting ...: key not found: value sch") - a bug to fix, after which this test
-  // moves to the shared AvroReportedIssuesSpec.
-  test("a field's user generic instance is completed with the derived instance of its type argument") {
-    val encoder = AvroEncoder.derived[RiPageHolder]
-    encoder.schema.getField("p").schema.getType ==> Schema.Type.ARRAY
-    val record = encoder.encode(RiPageHolder(RiPage(List(RiPageItem(1))))).asInstanceOf[GenericRecord]
-    record.get("p").asInstanceOf[java.util.List[?]].size ==> 1
-  }
 }
