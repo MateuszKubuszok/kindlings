@@ -62,7 +62,7 @@ trait CaseFieldValuesSupport { this: MacroCommons =>
     if (member.isAvailable(AtCallSite)) None
     else {
       val typeName = Type.plainPrint[A]
-      val (visibility, where) = accessOf[A](member, typeName)
+      val (visibility, where) = accessOf(member, typeName)
       Some(
         s"the $what `${member.name}` of $typeName is $visibility, so not accessible where the instance is derived, " +
           s"and a derivation never reads a member around its visibility. Derive the instance $where, or provide the " +
