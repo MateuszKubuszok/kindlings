@@ -55,5 +55,11 @@ final class DefaultsOnlyForMissingFieldsSpec extends MacroSuite {
   test("the setting survives copy, and is part of equality") {
     assert(AvroConfig.default.withDefaultsOnlyForMissingFields.withNamespace("x").defaultsOnlyForMissingFields)
     assert(AvroConfig.default.withDefaultsOnlyForMissingFields != AvroConfig.default)
+    AvroConfig.default.withDefaultsOnlyForMissingFields.hashCode ==>
+      AvroConfig.default.withDefaultsOnlyForMissingFields.hashCode
+    assert(AvroConfig.default.withDefaultsOnlyForMissingFields.toString.endsWith(",defaultsOnlyForMissingFields=true)"))
+    val both = AvroConfig.default.withRoundingMode(java.math.RoundingMode.HALF_UP).withDefaultsOnlyForMissingFields
+    assert(both.toString.endsWith(",roundingMode=HALF_UP,defaultsOnlyForMissingFields=true)"), both.toString)
+    assert(!AvroConfig.default.toString.contains("defaultsOnlyForMissingFields"))
   }
 }
