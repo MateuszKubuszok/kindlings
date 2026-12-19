@@ -120,9 +120,8 @@ trait DerivationPolicy extends CaseFieldValuesSupport with EnumCasesSupport { th
             .getOrElse(Nil)
         val optInByImport =
           policyData.flatMap(_.get("optInByImport")).flatMap(_.asBoolean).getOrElse(true)
-        // Read without forcing any type (`enclosingScope` lists members and local values, which fails with "illegal
-        // cyclic reference" while the type of the `val` holding this expansion is being inferred).
-        val enclosureFullNames = EnclosingOwnerNames(this).getOrElse(enclosingScope.toList.flatMap(_.fullName))
+        val enclosureFullNames =
+          enclosingScope.toList.flatMap(_.fullName).filter(DerivationPolicy.isUserVisibleOwnerName).distinct
 
         DerivationPolicy.decide(
           allowedScopes = allowedScopes,

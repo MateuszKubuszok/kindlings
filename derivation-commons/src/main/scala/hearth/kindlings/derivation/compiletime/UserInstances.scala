@@ -15,7 +15,7 @@ import hearth.fp.effect.*
   *     case class `Item` that the derivation would derive) is completed with instances derived by the module, instead
   *     of deriving `Page[Item]` structurally (Hearth's `Expr.summonImplicitWith`).
   */
-trait UserInstances extends UserInstancesPlatform { this: MacroCommons & DerivationPolicy =>
+trait UserInstances { this: MacroCommons & DerivationPolicy =>
 
   /** The outcome of [[summonUserInstance]]. */
   sealed trait UserInstanceSearch[Inst] extends Product with Serializable {
@@ -56,7 +56,7 @@ trait UserInstances extends UserInstancesPlatform { this: MacroCommons & Derivat
       // On Scala 2 the reason is computed by repeating the search, and it never tells a crashed candidate (the silent
       // search reports it as found, and the compiler reports the exception where it is used): it is not asked for.
       case Left(message) if Environment.isScala3 && result.isCandidateMacroFailure =>
-        UserInstanceSearch.Crashed(UserInstances.crashReason(result.reason.getOrElse(message)))
+        UserInstanceSearch.Crashed(result.candidateMacroFailure.orElse(result.reason).getOrElse(message))
       case Left(message) => UserInstanceSearch.NotFound(message)
     }
   }
@@ -124,9 +124,8 @@ trait UserInstances extends UserInstancesPlatform { this: MacroCommons & Derivat
       .foldLeft(List.empty[??]) { (distinct, argument) =>
         if (distinct.exists(_.Underlying =:= argument.Underlying)) distinct else distinct :+ argument
       }
-      .filter { argument =>
-        isProperType(argument)
-      }
+      // not a type constructor (`List`, an abstract `F[_]`, a type lambda) nor a wildcard: it can have an instance
+      .filter(_.Underlying.isProperType)
       .filter { argument =>
         import argument.Underlying as B
         implicit val DependencyT: Type[TC[B]] = typeClass[B]
@@ -188,19 +187,4 @@ object UserInstances {
       )
 
   // Scala 3 and Scala 2 (Hearth's `SummoningResult.isCandidateMacroFailure` looks for the same texts)
-  private val crashMarkers =
-    List("Exception occurred while executing macro expansion", "exception during macro expansion")
-
-  /** The reason of a search that failed because a candidate's macro crashed (`SummoningResult.reason`) without the
-    * stack trace: the exception and its message.
-    */
-  def crashReason(explanation: String): String = {
-    val lines = explanation.linesIterator.map(_.trim).filter(_.nonEmpty).toList
-    val fromMarker = lines.dropWhile(line => !crashMarkers.exists(line.contains)) match {
-      case Nil      => lines
-      case starting => starting
-    }
-    val (message, _) = fromMarker.drop(1).span(line => !line.startsWith("at "))
-    (fromMarker.take(1) ++ message.take(10)).mkString(" ")
-  }
 }

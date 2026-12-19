@@ -31,10 +31,9 @@ semi-automatic derivation?".
 - reuses the per-module `derivationSettingsNamespace` (same one `DerivationTimeout` uses),
 - reads `<namespace>.policy.{enabled,allowedScopes,optInByImport}` from `Environment.typedSettings`,
 - in `opt-in` mode, matches the full names of the enclosing owners against `allowedScopes` (package-prefix aware),
-  then falls back to the opt-in import marker. The owners come from `EnclosingOwnerNames` (`scala-2`/`scala-3` sources
-  walking `c.internal.enclosingOwner` / `Symbol.spliceOwner`), NOT from Hearth's `enclosingScope`: that one lists the
-  members of the enclosing classes and the types of local values, which fails with "illegal cyclic reference" while the
-  type of an untyped `val e = X.derived[A]` (or `val errors = compileErrors(...)`) is being inferred,
+  then falls back to the opt-in import marker. The owners come from Hearth's `enclosingScope` (their full names,
+  filtered by `DerivationPolicy.isUserVisibleOwnerName`); since kubuszok/hearth#477 it also works while the type of an
+  untyped `val e = X.derived[A]` (or `val errors = compileErrors(...)`) is being inferred,
 - exposes two enforcement entry points (both no-ops under the default `always-allowed`, both run the check at most once
   per expansion via an internal flag):
   - `protected def checkDerivationPolicyOncePerExpansionFor[A: Type]: MIO[Unit]` — yields `()` when permitted, else

@@ -195,8 +195,9 @@ Enforced once per macro expansion by a single root rule (`checkDerivationPolicyO
 each `Rules(...)` chain right after the use-implicit/use-cached rules and before any derivation rule — so found
 implicits and cached recursive types stay unconditional, and the rule itself skips types that are not structural
 (built-ins, collections, `Option`, `Either`, value types, tuples, named tuples), so `derived[List[User]]` is only gated
-if `User` needs structural derivation. The enclosing scope is read from the owner chain (`EnclosingOwnerNames`, per
-Scala version), not `Environment.enclosingScope`, which forces types and fails for an untyped `val e = X.derived[A]`. Polymorphic (HKT) derivations
+if `User` needs structural derivation. The enclosing scope is read from Hearth's `enclosingScope` (full names of the
+enclosing owners; since kubuszok/hearth#477 it also works for an untyped `val e = X.derived[A]` and a
+`val errors = compileErrors(...)`). Polymorphic (HKT) derivations
 without a `*`-kinded rule chain (cats/cats-tagless `deriveXxx[F]`) instead call `enforceDerivationPolicyOrAbort` once at
 the entry point. Opt-in-by-import
 uses an `AllowDerivation` marker (parallel to `LogDerivation`) exposed from each module's `policy` package object.
