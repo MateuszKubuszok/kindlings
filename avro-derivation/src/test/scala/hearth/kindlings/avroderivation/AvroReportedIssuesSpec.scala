@@ -11,6 +11,21 @@ import scala.collection.immutable.ListMap
 final case class RiTags(tags: Map[String, String])
 final case class RiSpacedTags(@avroNamespace("other.ns") tags: Map[String, String])
 
+// kubuszok/kindlings#439 (5): a user generic instance completed with a derived dependency
+final case class RiPageItem(x: Int)
+final case class RiPage[A](items: List[A])
+object RiPage {
+  implicit def pageEncoder[A](implicit e: AvroEncoder[A]): AvroEncoder[RiPage[A]] = new AvroEncoder[RiPage[A]] {
+    val schema: Schema = Schema.createArray(e.schema)
+    def encode(p: RiPage[A]): Any = {
+      val items = new java.util.ArrayList[Any]
+      p.items.foreach(item => items.add(e.encode(item)))
+      items
+    }
+  }
+}
+final case class RiPageHolder(p: RiPage[RiPageItem])
+
 // kubuszok/kindlings#436
 final case class RiItem(a: String, b: String)
 object RiItem {
@@ -195,5 +210,13 @@ final class AvroReportedIssuesSpec extends MacroSuite {
     error.getMessage ==> "RiCustomer.address.street.name: Cannot decode null as STRING"
     error.path ==> "RiCustomer.address.street.name"
     assert(error.isInstanceOf[org.apache.avro.AvroTypeException])
+  }
+
+  test("#439: a field's user generic instance is used with the instance of its type argument in scope") {
+    implicit val item: AvroEncoder[RiPageItem] = AvroEncoder.derived[RiPageItem]
+    val encoder = AvroEncoder.derived[RiPageHolder]
+    encoder.schema.getField("p").schema.getType ==> Schema.Type.ARRAY
+    val record = encoder.encode(RiPageHolder(RiPage(List(RiPageItem(1))))).asInstanceOf[GenericRecord]
+    record.get("p").asInstanceOf[java.util.List[?]].size ==> 1
   }
 }

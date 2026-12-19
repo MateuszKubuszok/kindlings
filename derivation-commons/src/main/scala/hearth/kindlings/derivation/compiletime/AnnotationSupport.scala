@@ -118,6 +118,24 @@ trait AnnotationSupport { this: MacroCommons & StdExtensions =>
       second: String
   ): List[(String, String)] =
     findAllTypeAnnotationsOfType[Ann, A].flatMap(twoStringArguments(_, first, second))
+
+  // ----- Annotations on methods (e.g. a `def`/`val` of a class body read as a computed field) -----
+
+  final def hasMethodAnnotation[Ann: Type](method: Method): Boolean =
+    method.annotationsOfType[Ann].nonEmpty
+
+  final def getMethodAnnotationStringArg[Ann: Type](method: Method, argument: String): Option[String] =
+    method.annotationsOfType[Ann].headOption.flatMap(stringArgument(_, argument))
+
+  final def getAllMethodAnnotationStringArgs[Ann: Type](method: Method, argument: String): List[String] =
+    method.annotationsOfType[Ann].flatMap(stringArgument(_, argument))
+
+  final def getAllMethodAnnotationTwoStringArgs[Ann: Type](
+      method: Method,
+      first: String,
+      second: String
+  ): List[(String, String)] =
+    method.annotationsOfType[Ann].flatMap(twoStringArguments(_, first, second))
 }
 
 object AnnotationSupport {

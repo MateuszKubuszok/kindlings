@@ -20,4 +20,7 @@ private[compiletime] object EncoderDerivationError {
     override def message: String =
       s"The type $tpeName does not have any children!"
   }
+  final case class InvalidComputedField(reason: String) extends EncoderDerivationError {
+    override def message: String = reason
+  }
 }

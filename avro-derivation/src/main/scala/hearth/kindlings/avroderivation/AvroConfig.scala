@@ -137,6 +137,63 @@ final case class AvroConfig(
     updated
   }
 
+  // Not constructor parameters, as `configRoundingMode`: binary compatibility. `null`: not set.
+  private var configTransformTypeNames: String => String = null
+  private var configRecordName: String = null
+  private var configRecordDoc: String = null
+
+  /** How the names of derived named types (records, enums, fixed) are transformed (default: `identity`). See
+    * [[withTransformTypeNames]].
+    */
+  def transformTypeNames: String => String =
+    if (configTransformTypeNames != null) configTransformTypeNames else AvroConfig.identityName
+
+  /** Transform the name of every named type (record, enum, fixed) the derivation names itself: the type's name (with
+    * its type arguments' names, `Envelope__Payload`), not a literal `@avroName` and not [[withRecordName]]. The
+    * namespace is not part of the name (see [[withNamespace]]). Decoders match the subtypes of a sealed trait by the
+    * transformed names, as the encoders write them.
+    */
+  def withTransformTypeNames(f: String => String): AvroConfig = {
+    val updated = copy()
+    updated.configTransformTypeNames = f
+    updated
+  }
+
+  /** The name of the record of the type an instance is derived for (see [[withRecordName]]), if set. */
+  def recordName: Option[String] = Option(configRecordName)
+
+  /** The doc of the record of the type an instance is derived for (see [[withRecordDoc]]), if set. */
+  def recordDoc: Option[String] = Option(configRecordDoc)
+
+  /** Name the record of the type the instance is derived for: the `A` of `AvroSchemaFor.derived[A]`,
+    * `AvroEncoder.derived[A]`, `AvroDecoder.derived[A]` or `AvroSchemaFor.schemaOf[A]`. It replaces the derived name
+    * (and `@avroName`) of that type everywhere in the instance's schema, including a recursive type's references to
+    * itself, and the encoder's records carry the renamed schema. Records of other types keep their names, even those of
+    * the same type nested in another derived instance. The namespace is kept (the full name is `namespace.recordName`);
+    * for an enum or a fixed root the name applies too, for a sealed trait (a union) it is ignored.
+    *
+    * A config with a record name is meant for one instance: other instances derived with it would get the same name.
+    */
+  def withRecordName(name: String): AvroConfig = {
+    val updated = copy()
+    updated.configRecordName = name
+    updated
+  }
+
+  /** Document the record of the type the instance is derived for (see [[withRecordName]]), replacing its `@avroDoc`.
+    * Only for a case class or a case object; ignored for other types (a sealed trait, an enum, a value type, a named
+    * tuple).
+    */
+  def withRecordDoc(doc: String): AvroConfig = {
+    val updated = copy()
+    updated.configRecordDoc = doc
+    updated
+  }
+
+  private[avroderivation] def transformTypeNamesOrNull: String => String = configTransformTypeNames
+  private[avroderivation] def recordNameOrNull: String = configRecordName
+  private[avroderivation] def recordDocOrNull: String = configRecordDoc
+
   def copy(
       namespace: Option[String] = this.namespace,
       transformFieldNames: String => String = this.transformFieldNames,
@@ -159,6 +216,9 @@ final case class AvroConfig(
     )
     updated.configRoundingMode = configRoundingMode
     updated.configDefaultsOnlyForMissingFields = configDefaultsOnlyForMissingFields
+    updated.configTransformTypeNames = configTransformTypeNames
+    updated.configRecordName = configRecordName
+    updated.configRecordDoc = configRecordDoc
     updated
   }
 
@@ -169,7 +229,9 @@ final case class AvroConfig(
       instantPrecision == that.instantPrecision && localDateTimePrecision == that.localDateTimePrecision &&
       offsetDateTimeAsIsoString == that.offsetDateTimeAsIsoString &&
       scalaDefaultsInSchema == that.scalaDefaultsInSchema && configRoundingMode == that.configRoundingMode &&
-      configDefaultsOnlyForMissingFields == that.configDefaultsOnlyForMissingFields
+      configDefaultsOnlyForMissingFields == that.configDefaultsOnlyForMissingFields &&
+      configTransformTypeNames == that.configTransformTypeNames && configRecordName == that.configRecordName &&
+      configRecordDoc == that.configRecordDoc
     case _ => false
   }
   override def hashCode: Int = (
@@ -182,13 +244,19 @@ final case class AvroConfig(
     offsetDateTimeAsIsoString,
     scalaDefaultsInSchema,
     configRoundingMode,
-    configDefaultsOnlyForMissingFields
+    configDefaultsOnlyForMissingFields,
+    configTransformTypeNames,
+    configRecordName,
+    configRecordDoc
   ).hashCode
   override def toString: String = {
     val fields = scala.runtime.ScalaRunTime._toString(this)
     val extras =
       (if (configRoundingMode == null) Nil else List(s"roundingMode=$configRoundingMode")) ++
-        (if (configDefaultsOnlyForMissingFields) List("defaultsOnlyForMissingFields=true") else Nil)
+        (if (configDefaultsOnlyForMissingFields) List("defaultsOnlyForMissingFields=true") else Nil) ++
+        (if (configTransformTypeNames == null) Nil else List(s"transformTypeNames=$configTransformTypeNames")) ++
+        (if (configRecordName == null) Nil else List(s"recordName=$configRecordName")) ++
+        (if (configRecordDoc == null) Nil else List(s"recordDoc=$configRecordDoc"))
     if (extras.isEmpty) fields else s"${fields.dropRight(1)},${extras.mkString(",")})"
   }
 
@@ -223,6 +291,8 @@ object AvroConfig {
     decimalConfig = Some(DecimalConfig(precision = 8, scale = 2)),
     offsetDateTimeAsIsoString = true
   )
+
+  private[avroderivation] val identityName: String => String = name => name
 
   private[avroderivation] val snakeCase: String => String = { s =>
     val sb = new StringBuilder

@@ -170,3 +170,34 @@ object SconfigWrappedWithOptions {
   val readerEverything: ConfigReader[Everything] = ConfigReader.derived[Everything]
   val writerEverything: ConfigWriter[Everything] = ConfigWriter.derived[Everything]
 }
+
+final case class AvroComputed(qty: Int, unitPrice: Int) {
+  @hearth.kindlings.avroderivation.annotations.avroField
+  def total: Int = qty * unitPrice
+  @hearth.kindlings.avroderivation.annotations.avroField
+  def label: Option[String] = Some(qty.toString)
+}
+
+object AvroWithOptions {
+  import hearth.kindlings.avroderivation.*
+  // a lambda: the macros read this config at runtime (the record name and doc, the transformed type names)
+  given AvroConfig = AvroConfig.default
+    .withNamespace("app")
+    .withRecordName("renamed")
+    .withRecordDoc("a renamed record")
+    .withTransformTypeNames(name => s"x_$name")
+    .withDefaultsOnlyForMissingFields
+  val schemaComputed: AvroSchemaFor[AvroComputed] = AvroSchemaFor.derived[AvroComputed]
+  val encComputed: AvroEncoder[AvroComputed] = AvroEncoder.derived[AvroComputed]
+  val decComputed: AvroDecoder[AvroComputed] = AvroDecoder.derived[AvroComputed]
+  val schemaShape: AvroSchemaFor[Shape] = AvroSchemaFor.derived[Shape]
+  val encShape: AvroEncoder[Shape] = AvroEncoder.derived[Shape]
+  val decShape: AvroDecoder[Shape] = AvroDecoder.derived[Shape]
+  val schemaTree: AvroSchemaFor[Tree] = AvroSchemaFor.derived[Tree]
+  val encTree: AvroEncoder[Tree] = AvroEncoder.derived[Tree]
+  val decTree: AvroDecoder[Tree] = AvroDecoder.derived[Tree]
+  val schemaEverything: AvroSchemaFor[Everything] = AvroSchemaFor.derived[Everything]
+  val encEverything: AvroEncoder[Everything] = AvroEncoder.derived[Everything]
+  val decEverything: AvroDecoder[Everything] = AvroDecoder.derived[Everything]
+  val singleton: org.apache.avro.Schema = AvroSchemaFor.schemaOf[NoShape.type]
+}

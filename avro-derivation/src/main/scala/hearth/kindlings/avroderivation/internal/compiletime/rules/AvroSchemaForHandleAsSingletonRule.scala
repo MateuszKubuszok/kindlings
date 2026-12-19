@@ -27,12 +27,34 @@ trait AvroSchemaForHandleAsSingletonRuleImpl {
             val typeNameExpr = computeAvroNameExpr[A]
             // as for case classes (and avro4s): annotation > config > the object's package
             val namespaceExpr: Expr[String] = computeNamespaceExpr[A]
-            val schemaExpr = Expr.quote {
-              AvroDerivationUtils.createRecord(
-                Expr.splice(typeNameExpr),
-                Expr.splice(namespaceExpr),
-                java.util.Collections.emptyList[Schema.Field]()
-              )
+            // the instance's own type takes `AvroConfig.recordDoc`
+            val rootDoc: Option[Expr[String]] =
+              if (!sfctx.isInstanceRoot[A]) None
+              else
+                sfctx.evaluatedConfig match {
+                  case Some(cfg) => cfg.recordDoc.map(Expr(_))
+                  case None      =>
+                    Some(Expr.quote {
+                      AvroDerivationUtils.rootTypeDoc(Expr.splice(sfctx.config), null.asInstanceOf[String])
+                    })
+                }
+            val schemaExpr = rootDoc match {
+              case None =>
+                Expr.quote {
+                  AvroDerivationUtils.createRecord(
+                    Expr.splice(typeNameExpr),
+                    Expr.splice(namespaceExpr),
+                    java.util.Collections.emptyList[Schema.Field]()
+                  )
+                }
+              case Some(doc) =>
+                Expr.quote {
+                  AvroDerivationUtils.createRecordWithDocNullable(
+                    Expr.splice(typeNameExpr),
+                    Expr.splice(namespaceExpr),
+                    Expr.splice(doc)
+                  )
+                }
             }
             for {
               _ <- sfctx.setCachedSchema[A](schemaExpr)

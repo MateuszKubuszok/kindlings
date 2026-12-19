@@ -123,6 +123,9 @@ implicit val config: AvroConfig = AvroConfig.default
 | `withKebabCaseFieldNames` | `fieldName` -> `field-name` |
 | `withPascalCaseFieldNames` | `fieldName` -> `FieldName` |
 | `withTransformConstructorNames(f)` | Custom constructor name transform for sealed traits |
+| `withTransformTypeNames(f)` | Transform the derived names of records, enums and fixed types (`Envelope__Payload`, `Circle`); not an `@avroName`, not the namespace. Decoders match the subtypes of a sealed trait by the transformed names. See [Names chosen at runtime](#names-chosen-at-runtime) |
+| `withRecordName(name)` | The name of the record of the type the instance is derived for (the `A` of `derived[A]` / `schemaOf[A]`), everywhere in the instance's schema, recursive references included; the encoder's records carry it. Replaces `@avroName`; keeps the namespace. See [Names chosen at runtime](#names-chosen-at-runtime) |
+| `withRecordDoc(doc)` | The doc of the record of the type the instance is derived for (replaces its `@avroDoc`) |
 | `withDecimalConfig(precision, scale)` | Global `BigDecimal` precision and scale (BYTES + `decimal` logical type; without it `BigDecimal` is a STRING). A value with more decimal places than the scale, or more digits than the precision, is rejected |
 | `withDecimalConfig(precision, scale, roundingMode)` | The same, rounding values with more decimal places than the scale with a `java.math.RoundingMode` (as avro4s 4's implicit `RoundingMode`; the default is `UNNECESSARY`, i.e. rejecting them). Also applies to `@avroScalePrecision` fields; shorthand for `withDecimalConfig(precision, scale).withRoundingMode(roundingMode)` |
 | `withRoundingMode(roundingMode)` | Rounding mode of every decimal (`java.math.RoundingMode`, default `UNNECESSARY`): the `DecimalConfig`'s and the `@avroScalePrecision` fields', also without a `DecimalConfig`. See [Decimal rounding](#decimal-rounding) |
@@ -186,6 +189,7 @@ named and given in any order (`@avroScalePrecision(scale = 2, precision = 10)`).
 |-----------|--------|-------------|
 | `@avroName("name")` | Type, case object | Override the Avro schema name for a type (highest priority); on a case object of an ENUM, the name of its symbol (used as it is: `transformConstructorNames` does not apply). The annotated name of a type argument is used in a generic record's name (`Box__renamed`) |
 | `@fieldName("name")` | Field | Override the Avro field name |
+| `@avroField` | `def` / `val` of the class body | A computed, encode-only field: added after the constructor's fields, written by the encoder, ignored by the decoder. See [Computed fields](#computed-fields) |
 | `@avroErasedName` | Type | Disable generic type parameter encoding in schema name |
 | `@avroFqnParamNames` | Type | Use fully qualified names for type parameters in schema name |
 
@@ -443,6 +447,94 @@ A `Map` field is written in the map's own iteration order, so a `ListMap`, `Vect
 of the entries on the wire (Avro readers ignore it, but pinned bytes and content hashes do not). Up to 0.4.1 derived
 maps were written in `java.util.HashMap` order, and 0.4.1 also reordered the entries of a field with `@avroNamespace`,
 even those of a user encoder's `LinkedHashMap`.
+
+## Computed fields
+
+`@avroField` on a parameterless `def` or `val` (also `lazy val`) of a case class body adds a field to the derived
+schema and encoder, computed from the instance (vulcan's `field("total", _.total)`, Jackson's `@JsonProperty` on a
+getter):
+
+??? example "A computed field"
+
+    ```scala
+    //> using dep com.kubuszok::kindlings-avro-derivation:{{ kindlings_version() }}
+
+    import hearth.kindlings.avroderivation._
+    import hearth.kindlings.avroderivation.annotations._
+
+    case class Order(id: String, qty: Int, unitPrice: Int) {
+      @avroField def total: Int = qty * unitPrice
+    }
+
+    val encoder = AvroEncoder.derived[Order]
+    val decoder = AvroDecoder.derived[Order]
+    val record = encoder.encode(Order("o1", 3, 5)).asInstanceOf[org.apache.avro.generic.GenericRecord]
+    println(record.get("total"))
+    // expected output:
+    // 15
+    println(decoder.decode(record))
+    // expected output:
+    // Order(o1,3,5)
+    ```
+
+- The computed fields come after the constructor's fields, in declaration order. A field is named like a constructor
+  field: `@fieldName` on the member, otherwise its name through `transformFieldNames`. Its schema is the schema of its
+  type (your instance when there is one, `Option` as a union, ...). `@avroDoc`, `@avroDefault`, `@avroProp` and
+  `@avroAlias` on the member apply to the field; it has no other default (a schema default lets readers of older data
+  resolve the field).
+- The encoder calls the member on the value, so the member must be accessible where the encoder is derived (a private
+  one: in the class or its companion object); otherwise the derivation fails naming it.
+- The decoder ignores the field: records are read by field names, and the computed value is computed again. Its schema
+  is the encoder's, so `AvroIO` round trips and `AvroSchemaFor` see one schema.
+- A member with parameters, type parameters or a `Unit` result, or a field named like a constructor field, is a compile
+  error.
+
+## Names chosen at runtime
+
+`AvroConfig.withRecordName` and `withRecordDoc` name and document the record of the type the instance is derived for,
+with values known only at runtime, e.g. one generic envelope per table:
+
+??? example "One generic envelope per table"
+
+    ```scala
+    //> using dep com.kubuszok::kindlings-avro-derivation:{{ kindlings_version() }}
+
+    import hearth.kindlings.avroderivation._
+
+    case class Payload(customer: String)
+    case class Envelope[P](source: String, payload: P)
+
+    def envelopeEncoder(table: String): AvroEncoder[Envelope[Payload]] = {
+      implicit val config: AvroConfig = AvroConfig.default
+        .withNamespace(s"app.$table")
+        .withRecordName(s"${table}_message")
+        .withRecordDoc(s"$table table")
+      AvroEncoder.derived[Envelope[Payload]]
+    }
+
+    val orders = envelopeEncoder("orders").schema
+    println(s"${orders.getFullName}: ${orders.getDoc}")
+    // expected output:
+    // app.orders.orders_message: orders table
+    println(envelopeEncoder("refunds").schema.getFullName)
+    // expected output:
+    // app.refunds.refunds_message
+    ```
+
+The rename is complete: the type's references to itself (`case class Tree(children: List[Tree])`) use the new name,
+and the encoder's records carry the renamed schema, so they resolve inside a union of it. Only the type the instance is
+derived for is renamed (the `A` of `AvroSchemaFor.derived[A]`, `AvroEncoder.derived[A]`, `AvroDecoder.derived[A]`,
+`AvroSchemaFor.schemaOf[A]`, `AvroEncoder.encode[A]`, `AvroDecoder.decode[A]`): the same type nested in another derived
+type keeps its name, so a config with a record name is meant for one instance (two derived types sharing it would
+get the same name). The name replaces `@avroName` and is used as it is; the namespace (`withNamespace`, `@avroNamespace`)
+is kept. An enum, a fixed or a named tuple root takes the name too; the doc applies only to the record of a case class or
+a case object. For a sealed trait (a union) both are ignored. An instance found by implicit search (yours) is used as it is.
+
+`withTransformTypeNames(f)` transforms every name the derivation computes for records, enums and fixed types (the
+type's name with its type arguments', `Envelope__Payload`), not `@avroName` and not `withRecordName`. Decoders match
+the subtypes of a sealed trait by the transformed names. When the config is known at compile time the names are
+constants; otherwise the decoder maps the record's name back to the derived names, calling `f` for each subtype of the
+sealed trait (only when a transform is set).
 
 ## A user `AvroSchemaFor` for a nested type
 

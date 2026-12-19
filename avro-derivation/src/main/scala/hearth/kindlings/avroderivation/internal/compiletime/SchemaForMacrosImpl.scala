@@ -12,6 +12,7 @@ import hearth.kindlings.avroderivation.annotations.{
   avroEnumDefault,
   avroErasedName,
   avroError,
+  avroField,
   avroFixed,
   avroFqnParamNames,
   avroName,
@@ -66,7 +67,12 @@ trait SchemaForMacrosImpl
       ValDefs.createVal[AvroConfig](configExpr).use { configVal =>
         Expr.quote {
           val _ = Expr.splice(configVal)
-          Expr.splice(fromCtx(SchemaForCtx.from[A](configVal, derivedType = None, evaluatedConfig = evConfig)))
+          Expr.splice(
+            fromCtx(
+              SchemaForCtx
+                .from[A](configVal, derivedType = None, evaluatedConfig = evConfig, instanceRoot = Some(Type[A].as_??))
+            )
+          )
         }
       }
     }
@@ -86,7 +92,10 @@ trait SchemaForMacrosImpl
           val cfg = Expr.splice(configVal)
           hearth.kindlings.avroderivation.internal.runtime.AvroDerivationFactories.schemaForInstance[A](
             Expr.splice {
-              fromCtx(SchemaForCtx.from[A](Expr.quote(cfg), derivedType = selfType, evaluatedConfig = evConfig))
+              fromCtx(
+                SchemaForCtx
+                  .from[A](Expr.quote(cfg), derivedType = selfType, evaluatedConfig = evConfig, instanceRoot = selfType)
+              )
             }
           )
         }
@@ -171,8 +180,15 @@ trait SchemaForMacrosImpl
       derivedType: Option[??],
       namespaceOverride: Option[String] = None,
       evaluatedConfig: Option[AvroConfig] = None,
-      inInstanceScope: Boolean = false
+      inInstanceScope: Boolean = false,
+      // The type the instance is derived for (the `A` of `AvroSchemaFor.derived[A]`, `AvroEncoder.derived[A]`, ...),
+      // kept by `nest`: unlike `derivedType` it is not reset to the nested types whose schemas an encoder or a decoder
+      // derives (and caches) on their own. `AvroConfig.withRecordName`/`withRecordDoc` apply to this type only.
+      instanceRoot: Option[??] = None
   ) {
+
+    /** Whether `B` is the type the instance is derived for (see `instanceRoot`). */
+    def isInstanceRoot[B: Type]: Boolean = instanceRoot.exists(_.Underlying =:= Type[B])
 
     def nest[B: Type]: SchemaForCtx[B] = copy[B](
       tpe = Type[B]
@@ -258,13 +274,15 @@ trait SchemaForMacrosImpl
     def from[A: Type](
         config: Expr[AvroConfig],
         derivedType: Option[??],
-        evaluatedConfig: Option[AvroConfig] = None
+        evaluatedConfig: Option[AvroConfig] = None,
+        instanceRoot: Option[??] = None
     ): SchemaForCtx[A] = SchemaForCtx(
       tpe = Type[A],
       config = config,
       cache = ValDefsCache.mlocal,
       derivedType = derivedType,
-      evaluatedConfig = evaluatedConfig
+      evaluatedConfig = evaluatedConfig,
+      instanceRoot = instanceRoot
     )
   }
 
@@ -297,7 +315,8 @@ trait SchemaForMacrosImpl
     */
   def deriveSelfContainedSchema[B: Type](
       config: Expr[AvroConfig],
-      evaluatedConfig: Option[AvroConfig] = None
+      evaluatedConfig: Option[AvroConfig],
+      instanceRoot: Option[??]
   ): MIO[Expr[Schema]] = {
     // The caller may know the config's value even when `config` itself cannot be evaluated (e.g. it is the parameter
     // of a cached def): use it, so the schema does not fall back to reading the config at runtime.
@@ -312,7 +331,14 @@ trait SchemaForMacrosImpl
     // from `B`), so an in-scope `AvroEncoder`/`AvroDecoder` for a *field* is still reused as its schema source.
     // Mirrors `deriveSchemaForTypeClass`, the real `AvroSchemaFor.derived` entry, which already passes `selfType`.
     val ctx =
-      SchemaForCtx[B](Type[B], config, localCache, derivedType = Some(Type[B].as_??), evaluatedConfig = evConfig)
+      SchemaForCtx[B](
+        Type[B],
+        config,
+        localCache,
+        derivedType = Some(Type[B].as_??),
+        evaluatedConfig = evConfig,
+        instanceRoot = instanceRoot
+      )
     for {
       _ <- ensureStandardExtensionsLoaded()
       result <- deriveSchemaRecursively[B](using ctx)
@@ -327,7 +353,8 @@ trait SchemaForMacrosImpl
   def deriveSchemaInInstanceScope[B: Type](
       config: Expr[AvroConfig],
       evaluatedConfig: Option[AvroConfig],
-      cache: MLocal[ValDefsCache]
+      cache: MLocal[ValDefsCache],
+      instanceRoot: Option[??]
   ): MIO[Expr[Schema]] = {
     val evConfig: Option[AvroConfig] = evaluatedConfig.orElse(config.semiEval.toOption)
     // `derivedType = B`: the root type is derived without the implicit search, see `deriveSelfContainedSchema`.
@@ -337,7 +364,8 @@ trait SchemaForMacrosImpl
       cache,
       derivedType = Some(Type[B].as_??),
       evaluatedConfig = evConfig,
-      inInstanceScope = true
+      inInstanceScope = true,
+      instanceRoot = instanceRoot
     )
     ensureStandardExtensionsLoaded() >> deriveSchemaRecursively[B](using ctx)
   }
@@ -579,6 +607,71 @@ trait SchemaForMacrosImpl
   protected def transientFieldHasNoFallback(param: Parameter): Boolean =
     !param.hasDefault && !transientFieldIsOptional(param)
 
+  // @avroField: computed, encode-only fields
+
+  /** A member of a case class annotated with `@avroField`: a field of the record which the encoder reads from the
+    * member and the decoder ignores.
+    */
+  final protected case class ComputedField(name: String, nameOverride: Option[String], method: Method, tpe: ??)
+
+  /** The members of the case class `A` annotated with `@avroField`, in declaration order, or why one of them cannot be
+    * a field: it has parameters or type parameters, returns `Unit`, or its name is the name of a field of the record.
+    */
+  protected def computedFieldsOf[A](caseClass: CaseClass[A]): Either[String, List[ComputedField]] = {
+    implicit val A: Type[A] = caseClass.tpe
+    implicit val avroFieldT: Type[avroField] = SfTypes.AvroField
+    implicit val fieldNameT: Type[fieldName] = SfTypes.FieldName
+    implicit val transientFieldT: Type[transientField] = SfTypes.TransientField
+    val avroFieldType = UntypedType.fromTyped[avroField]
+    // Filtered before the (costlier) typed conversion: most types have no such member.
+    val annotated = UntypedType
+      .fromTyped[A]
+      .unsortedMethods
+      .filter(_.annotationTypes.exists(_ <:< avroFieldType))
+    if (annotated.isEmpty || SingletonValue.unapply(Type[A]).isDefined) Right(Nil)
+    else {
+      val typeName = Type.prettyPrint[A]
+      val constructorFieldNames: Set[String] = caseClass.primaryConstructor.totalParameters.flatten.collect {
+        case (name, param) if !hasAnnotationType[transientField](param) =>
+          getAnnotationStringArg[fieldName](param, "name").getOrElse(name)
+      }.toSet
+      val methods = Method.sort(annotated.map(_.asTyped[A]))
+      val checked = methods.map { method =>
+        def invalid(reason: String): Either[String, ComputedField] =
+          Left(s"@avroField `${method.name}` of $typeName $reason")
+        val hasTypeParameters = method.expectations.exists {
+          case MethodExpectation.NeedsTypes(_) => true
+          case _                               => false
+        }
+        if (hasTypeParameters) invalid("has type parameters: a computed field must be a parameterless def or val")
+        else if (method.arity > 0) invalid("has parameters: a computed field must be a parameterless def or val")
+        else
+          method.knownReturning match {
+            case None                                                => invalid("has no known result type")
+            case Some(result) if result.Underlying <:< Type.of[Unit] => invalid("returns Unit, which is not a value")
+            case Some(result)                                        =>
+              val nameOverride = getMethodAnnotationStringArg[fieldName](method, "name")
+              Right(ComputedField(method.name, nameOverride, method, result))
+          }
+      }
+      checked.collectFirst { case Left(error) => error } match {
+        case Some(error) => Left(error)
+        case None        =>
+          val fields = checked.collect { case Right(field) => field }
+          val names = fields.map(field => field.nameOverride.getOrElse(field.name))
+          names.find(constructorFieldNames) match {
+            case Some(name) =>
+              Left(s"@avroField `$name` of $typeName has the name of a constructor field: rename it with @fieldName")
+            case None =>
+              names.diff(names.distinct).headOption match {
+                case Some(name) => Left(s"@avroField: two computed fields of $typeName are named `$name`")
+                case None       => Right(fields)
+              }
+          }
+      }
+    }
+  }
+
   // Avro ENUM symbols
 
   /** The ENUM symbol of a case object (enum value) `Child`: its `@avroName` when present (used as it is, as avro4s
@@ -605,63 +698,105 @@ trait SchemaForMacrosImpl
 
   // Avro name computation
 
+  /** The name of a named type (record, enum, fixed) `A`:
+    *   1. `AvroConfig.withRecordName` when `A` is the type the instance is derived for,
+    *   1. its `@avroName`, as it is,
+    *   1. otherwise the name derived from the type (see [[derivedAvroName]]) passed through
+    *      `AvroConfig.transformTypeNames`.
+    *
+    * With the config known at compile time the name is a constant unless a type argument's name is read at runtime.
+    */
   @scala.annotation.nowarn("msg=is never used")
   protected def computeAvroNameExpr[A: SchemaForCtx]: Expr[String] = {
     implicit val avroNameT: Type[avroName] = SfTypes.AvroName
+    implicit val AvroConfigT: Type[AvroConfig] = SfTypes.AvroConfig
+    implicit val StringT: Type[String] = SfTypes.String
+    val explicitName: Option[String] = getTypeAnnotationStringArg[avroName, A]("name")
+    def nameExpr(name: Either[Expr[String], String]): Expr[String] = name.fold(identity, Expr(_))
+    def transformed(name: Either[Expr[String], String]): Expr[String] = (sfctx.evaluatedConfig, name) match {
+      case (Some(cfg), _) if cfg.transformTypeNamesOrNull == null => nameExpr(name)
+      case (Some(cfg), Right(literal))                            => Expr(cfg.transformTypeNames(literal))
+      case _                                                      =>
+        Expr.quote(AvroDerivationUtils.transformedTypeName(Expr.splice(sfctx.config), Expr.splice(nameExpr(name))))
+    }
+    if (sfctx.isInstanceRoot[A]) sfctx.evaluatedConfig match {
+      case Some(cfg) =>
+        cfg.recordName match {
+          case Some(recordName) => Expr(recordName)
+          case None             => explicitName.fold(transformed(derivedAvroName[A]))(Expr(_))
+        }
+      case None =>
+        val name: Expr[String] = explicitName.fold(nameExpr(derivedAvroName[A]))(Expr(_))
+        Expr.quote {
+          AvroDerivationUtils.rootTypeName(
+            Expr.splice(sfctx.config),
+            Expr.splice(name),
+            Expr.splice(Expr(explicitName.isDefined))
+          )
+        }
+    }
+    else explicitName.fold(transformed(derivedAvroName[A]))(Expr(_))
+  }
+
+  /** The name of `A` derived from the type, before `AvroConfig.transformTypeNames`: the `scala.Enumeration`'s name, the
+    * type's name without its arguments with `@avroErasedName`, otherwise the type's name with its arguments' names
+    * (`Envelope__Payload`). `Right`: known now; `Left`: read at runtime (a type argument's name comes from the schema
+    * of its `AvroSchemaFor`).
+    */
+  @scala.annotation.nowarn("msg=is never used")
+  protected def derivedAvroName[A: SchemaForCtx]: Either[Expr[String], String] = {
+    implicit val avroNameT: Type[avroName] = SfTypes.AvroName
     implicit val avroErasedNameT: Type[avroErasedName] = SfTypes.AvroErasedName
-    getTypeAnnotationStringArg[avroName, A]("name") match {
-      case Some(explicitName)                        => Expr(explicitName)
-      case None if enumerationObjectFqn[A].isDefined =>
-        Expr(enumerationObjectFqn[A].get.split('.').last)
-      case None if hasTypeAnnotation[avroErasedName, A] => Expr(Type[A].shortName)
-      case None                                         =>
-        implicit val SchemaT: Type[Schema] = SfTypes.Schema
-        implicit val StringT: Type[String] = SfTypes.String
-        implicit val avroFqnParamNamesT: Type[avroFqnParamNames] = SfTypes.AvroFqnParamNames
-        val useFqn = hasTypeAnnotation[avroFqnParamNames, A]
-        val ignoredImplicits = AvroSchemaForUseImplicitWhenAvailableRule.ignoredImplicits
-        // whether a type argument's name is read from its (user-provided) schema at runtime
-        var nameReadAtRuntime = false
-        val fullNameExpr: Expr[String] = Type[A].runtimePlainPrint { tpe =>
-          import tpe.Underlying
-          if (tpe.Underlying =:= Type[A]) None
-          else if (getTypeAnnotationStringArg[avroName, tpe.Underlying]("name").isDefined)
-            Some(Expr(getTypeAnnotationStringArg[avroName, tpe.Underlying]("name").get))
-          else if (sfctx.derivedType.exists(_.Underlying =:= tpe.Underlying)) None
-          else {
-            implicit val AvroSchemaForT: Type[AvroSchemaFor[tpe.Underlying]] = SfTypes.AvroSchemaFor[tpe.Underlying]
-            Type[AvroSchemaFor[tpe.Underlying]].summonExprIgnoring(ignoredImplicits*).toEither match {
-              case Right(schemaForExpr) =>
-                val fallback = Expr(Type.plainPrint[tpe.Underlying])
-                nameReadAtRuntime = true
-                Some(
-                  Expr.quote {
-                    val s = Expr.splice(schemaForExpr).schema
-                    val t = s.getType
-                    if (t == Schema.Type.RECORD || t == Schema.Type.ENUM || t == Schema.Type.FIXED)
-                      s.getFullName
-                    else Expr.splice(fallback)
-                  }
-                )
-              case Left(_) => None
-            }
+    if (enumerationObjectFqn[A].isDefined) Right(enumerationObjectFqn[A].get.split('.').last)
+    else if (hasTypeAnnotation[avroErasedName, A]) Right(Type[A].shortName)
+    else {
+      implicit val SchemaT: Type[Schema] = SfTypes.Schema
+      implicit val StringT: Type[String] = SfTypes.String
+      implicit val avroFqnParamNamesT: Type[avroFqnParamNames] = SfTypes.AvroFqnParamNames
+      val useFqn = hasTypeAnnotation[avroFqnParamNames, A]
+      val ignoredImplicits = AvroSchemaForUseImplicitWhenAvailableRule.ignoredImplicits
+      // whether a type argument's name is read from its (user-provided) schema at runtime
+      var nameReadAtRuntime = false
+      val fullNameExpr: Expr[String] = Type[A].runtimePlainPrint { tpe =>
+        import tpe.Underlying
+        if (tpe.Underlying =:= Type[A]) None
+        else if (getTypeAnnotationStringArg[avroName, tpe.Underlying]("name").isDefined)
+          Some(Expr(getTypeAnnotationStringArg[avroName, tpe.Underlying]("name").get))
+        else if (sfctx.derivedType.exists(_.Underlying =:= tpe.Underlying)) None
+        else {
+          implicit val AvroSchemaForT: Type[AvroSchemaFor[tpe.Underlying]] = SfTypes.AvroSchemaFor[tpe.Underlying]
+          Type[AvroSchemaFor[tpe.Underlying]].summonExprIgnoring(ignoredImplicits*).toEither match {
+            case Right(schemaForExpr) =>
+              val fallback = Expr(Type.plainPrint[tpe.Underlying])
+              nameReadAtRuntime = true
+              Some(
+                Expr.quote {
+                  val s = Expr.splice(schemaForExpr).schema
+                  val t = s.getType
+                  if (t == Schema.Type.RECORD || t == Schema.Type.ENUM || t == Schema.Type.FIXED)
+                    s.getFullName
+                  else Expr.splice(fallback)
+                }
+              )
+            case Left(_) => None
           }
         }
-        if (!nameReadAtRuntime) {
-          // Every part of the name is known now: compute the Avro name at compile time instead of parsing the type
-          // name (with regex replacements) every time the expression is evaluated, e.g. per subtype per decode.
-          // longest first, so a renamed type is replaced before any shorter name it contains
-          val fullName = renamedTypeArguments[A].distinct.sortBy(-_._1.length).foldLeft(Type.plainPrint[A]) {
-            case (printed, (argument, name)) =>
-              val bracket = printed.indexOf('[')
-              if (bracket < 0) printed
-              else printed.substring(0, bracket) + printed.substring(bracket).replace(argument, name)
-          }
-          Expr(
-            if (useFqn) AvroDerivationUtils.parseAvroNameFqn(fullName) else AvroDerivationUtils.parseAvroName(fullName)
-          )
-        } else if (useFqn) Expr.quote(AvroDerivationUtils.parseAvroNameFqn(Expr.splice(fullNameExpr)))
-        else Expr.quote(AvroDerivationUtils.parseAvroName(Expr.splice(fullNameExpr)))
+      }
+      if (!nameReadAtRuntime) {
+        // Every part of the name is known now: compute the Avro name at compile time instead of parsing the type
+        // name (with regex replacements) every time the expression is evaluated, e.g. per subtype per decode.
+        // longest first, so a renamed type is replaced before any shorter name it contains
+        val fullName = renamedTypeArguments[A].distinct.sortBy(-_._1.length).foldLeft(Type.plainPrint[A]) {
+          case (printed, (argument, name)) =>
+            val bracket = printed.indexOf('[')
+            if (bracket < 0) printed
+            else printed.substring(0, bracket) + printed.substring(bracket).replace(argument, name)
+        }
+        Right(
+          if (useFqn) AvroDerivationUtils.parseAvroNameFqn(fullName) else AvroDerivationUtils.parseAvroName(fullName)
+        )
+      } else if (useFqn) Left(Expr.quote(AvroDerivationUtils.parseAvroNameFqn(Expr.splice(fullNameExpr))))
+      else Left(Expr.quote(AvroDerivationUtils.parseAvroName(Expr.splice(fullNameExpr))))
     }
   }
 
@@ -731,5 +866,6 @@ trait SchemaForMacrosImpl
     val AvroFqnParamNames: Type.Lazy[avroFqnParamNames] = Type.Lazy(Type.of[avroFqnParamNames])
     val AvroName: Type.Lazy[avroName] = Type.Lazy(Type.of[avroName])
     val AvroScalePrecision: Type.Lazy[avroScalePrecision] = Type.Lazy(Type.of[avroScalePrecision])
+    val AvroField: Type.Lazy[avroField] = Type.Lazy(Type.of[avroField])
   }
 }

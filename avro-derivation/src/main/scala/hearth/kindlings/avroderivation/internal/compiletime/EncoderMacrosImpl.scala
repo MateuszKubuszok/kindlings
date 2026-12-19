@@ -54,7 +54,8 @@ trait EncoderMacrosImpl
                   configVal,
                   derivedType = None,
                   outerConfig = Some(configVal),
-                  evaluatedConfig = evConfig
+                  evaluatedConfig = evConfig,
+                  instanceRoot = Some(Type[A].as_??)
                 )
               )
             )
@@ -92,14 +93,15 @@ trait EncoderMacrosImpl
           val schemaExpr: Expr[Schema] = runSafe {
             for {
               // In the instance's cache: nested record schemas are shared with the schemas of the nested encoders.
-              schema <- deriveSchemaInInstanceScope[A](configExpr, evConfig, cache)
+              schema <- deriveSchemaInInstanceScope[A](configExpr, evConfig, cache, instanceRoot = selfType)
               cachedSchemaCtx = EncoderCtx[A](
                 tpe = Type[A],
                 value = Expr.quote(null.asInstanceOf[A]),
                 config = configExpr,
                 cache = cache,
                 derivedType = selfType,
-                evaluatedConfig = evConfig
+                evaluatedConfig = evConfig,
+                instanceRoot = selfType
               )
               _ <- cachedSchemaCtx.setCachedSchemaForEncode[A](schema)
               cached <- cachedSchemaCtx.getCachedSchemaForEncode[A]
@@ -134,7 +136,8 @@ trait EncoderMacrosImpl
                         cache = cache,
                         derivedType = selfType,
                         outerConfig = Some(outerConfigExpr),
-                        evaluatedConfig = evConfig
+                        evaluatedConfig = evConfig,
+                        instanceRoot = selfType
                       )
                     )
                   )
@@ -265,14 +268,19 @@ trait EncoderMacrosImpl
       case Some(schemaExpr) =>
         Log.info(s"Using precomputed schema for ${Type[A].prettyPrint}") >> MIO.pure(schemaExpr)
       case None if ctx.outerConfig.isEmpty =>
-        deriveSelfContainedSchema[A](ctx.config, ctx.evaluatedConfig)
+        deriveSelfContainedSchema[A](ctx.config, ctx.evaluatedConfig, ctx.instanceRoot)
       case None =>
         ctx.getCachedSchemaForEncode[A].flatMap {
           case Some(cached) =>
             Log.info(s"Using encoder-cached schema for ${Type[A].prettyPrint}") >> MIO.pure(cached)
           case None =>
             for {
-              schema <- deriveSchemaInInstanceScope[A](ctx.schemaConfig, ctx.evaluatedConfig, ctx.cache)
+              schema <- deriveSchemaInInstanceScope[A](
+                ctx.schemaConfig,
+                ctx.evaluatedConfig,
+                ctx.cache,
+                ctx.instanceRoot
+              )
               _ <- ctx.setCachedSchemaForEncode[A](schema)
               result <- ctx.getCachedSchemaForEncode[A]
             } yield result.get
@@ -289,7 +297,9 @@ trait EncoderMacrosImpl
       derivedType: Option[??],
       precomputedSchema: Option[Expr[org.apache.avro.Schema]] = None,
       outerConfig: Option[Expr[AvroConfig]] = None,
-      evaluatedConfig: Option[AvroConfig] = None
+      evaluatedConfig: Option[AvroConfig] = None,
+      // the type the instance is derived for, kept by `nest` (see `SchemaForCtx.instanceRoot`)
+      instanceRoot: Option[??] = None
   ) {
 
     def schemaConfig: Expr[AvroConfig] = outerConfig.getOrElse(config)
@@ -370,7 +380,8 @@ trait EncoderMacrosImpl
         derivedType: Option[??],
         precomputedSchema: Option[Expr[org.apache.avro.Schema]] = None,
         outerConfig: Option[Expr[AvroConfig]] = None,
-        evaluatedConfig: Option[AvroConfig] = None
+        evaluatedConfig: Option[AvroConfig] = None,
+        instanceRoot: Option[??] = None
     ): EncoderCtx[A] = EncoderCtx(
       tpe = Type[A],
       value = value,
@@ -379,7 +390,8 @@ trait EncoderMacrosImpl
       derivedType = derivedType,
       precomputedSchema = precomputedSchema,
       outerConfig = outerConfig,
-      evaluatedConfig = evaluatedConfig
+      evaluatedConfig = evaluatedConfig,
+      instanceRoot = instanceRoot
     )
   }
 

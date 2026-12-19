@@ -886,6 +886,59 @@ object AvroDerivationUtils {
 
   // --- Type name helpers ---
 
+  /** A name the derivation computed for a named type, passed through `AvroConfig.transformTypeNames` (when set). */
+  def transformedTypeName(config: hearth.kindlings.avroderivation.AvroConfig, derivedName: String): String = {
+    val transform = config.transformTypeNamesOrNull
+    if (transform == null) derivedName else transform(derivedName)
+  }
+
+  /** The name of the type an instance is derived for: `AvroConfig.withRecordName` when set, otherwise `name` - the
+    * `@avroName` as it is (`explicit`), or the derived name passed through `AvroConfig.transformTypeNames`.
+    */
+  def rootTypeName(config: hearth.kindlings.avroderivation.AvroConfig, name: String, explicit: Boolean): String = {
+    val recordName = config.recordNameOrNull
+    if (recordName != null) recordName
+    else if (explicit) name
+    else transformedTypeName(config, name)
+  }
+
+  /** The doc of the record of the type an instance is derived for: `AvroConfig.withRecordDoc` when set, otherwise `doc`
+    * (its `@avroDoc`, or `null`).
+    */
+  def rootTypeDoc(config: hearth.kindlings.avroderivation.AvroConfig, doc: String): String = {
+    val recordDoc = config.recordDocOrNull
+    if (recordDoc != null) recordDoc else doc
+  }
+
+  /** Whether the config transforms the names of the derived named types (`AvroConfig.withTransformTypeNames`). */
+  def hasTypeNameTransform(config: hearth.kindlings.avroderivation.AvroConfig): Boolean =
+    config.transformTypeNamesOrNull != null
+
+  /** Of the derived names of the subtypes of a sealed trait (`names`, separated by `'\u0000'`: one constant in the
+    * generated code), the one whose transformed name (`AvroConfig.transformTypeNames`) is `name`; otherwise `name`. A
+    * decoder whose config is only known at runtime matches the subtypes by their derived names, which are constants.
+    */
+  def originalTypeName(config: hearth.kindlings.avroderivation.AvroConfig, name: String, names: String): String = {
+    val transform = config.transformTypeNamesOrNull
+    if (transform == null) name
+    else {
+      var start = 0
+      var found: String = null
+      while (found == null && start <= names.length) {
+        val end0 = names.indexOf('\u0000', start)
+        val end = if (end0 < 0) names.length else end0
+        val candidate = names.substring(start, end)
+        if (transform(candidate) == name) found = candidate
+        start = end + 1
+      }
+      if (found == null) name else found
+    }
+  }
+
+  /** An empty record with a doc (a case object or an empty case class named as the root of an instance). */
+  def createRecordWithDocNullable(name: String, namespace: String, doc: String): Schema =
+    Schema.createRecord(name, doc, namespace, false, java.util.Collections.emptyList[Schema.Field]())
+
   def parseAvroName(fullTypeName: String): String = {
     val bracketIdx = fullTypeName.indexOf('[')
     if (bracketIdx < 0) shortenToAvroName(fullTypeName)

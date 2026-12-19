@@ -94,20 +94,33 @@ trait AvroSchemaForHandleAsCaseClassRuleImpl {
         case None => // OK
       }
 
+      // @avroField members: computed fields, after the constructor's
+      val computedFields: List[ComputedField] = computedFieldsOf(caseClass) match {
+        case Right(fields) => fields
+        case Left(reason)  =>
+          val err = SchemaDerivationError.InvalidComputedField(reason)
+          return Log.error(err.message) >> MIO.fail(err)
+      }
+
       // Filter out transient fields
       val nonTransientFields = fieldsList.filter { case (_, param) => !hasAnnotationType[transientField](param) }
 
       // Build the namespace expression: field-level @avroNamespace > type-level @avroNamespace > config.namespace > package name > ""
       val namespaceExpr: Expr[String] = computeNamespaceExpr[A]
 
-      // After consuming namespaceOverride for this record, clear it so it does not leak into nested field derivations.
-      val cleanCtx: SchemaForCtx[A] = sfctx[A].copy(namespaceOverride = None)
-
-      // Build the doc expression (null if no @avroDoc)
-      val docExprOrNull: Expr[String] = classDoc match {
+      // Build the doc expression (null if no @avroDoc); the instance's own type takes `AvroConfig.recordDoc`
+      def docOrNull(doc: Option[String]): Expr[String] = doc match {
         case Some(doc) => Expr(doc)
         case None      => Expr.quote(null.asInstanceOf[String])
       }
+      val docExprOrNull: Expr[String] =
+        if (!sfctx.isInstanceRoot[A]) docOrNull(classDoc)
+        else
+          sfctx.evaluatedConfig match {
+            case Some(cfg) => docOrNull(cfg.recordDoc.orElse(classDoc))
+            case None      =>
+              Expr.quote(AvroDerivationUtils.rootTypeDoc(Expr.splice(sfctx.config), Expr.splice(docOrNull(classDoc))))
+          }
 
       // Step 1: Register a self-record (empty record without fields) to break recursion cycles.
       // Recursive field derivation finds this via SfCheckSelfRecordRule.
@@ -125,162 +138,243 @@ trait AvroSchemaForHandleAsCaseClassRuleImpl {
         selfRecordRef <- sfctx.getSelfRecordSchema[A].map(_.get)
 
         // Step 2: Derive field schemas (recursive calls find the self-record via SfCheckSelfRecordRule)
-        schemaBody <- NonEmptyList.fromList(nonTransientFields) match {
-          case None =>
+        constructorAndComputedFields <- constructorFieldSchemas(nonTransientFields)
+          .parTuple(computedFieldSchemas(computedFields))
+        schemaBody = (constructorAndComputedFields._1 ++ constructorAndComputedFields._2) match {
+          case Nil =>
             // No fields — setFields with empty list
-            MIO.pure(
-              applyClassAnnotations(
-                Expr.quote {
-                  AvroDerivationUtils.setRecordFields(
-                    Expr.splice(selfRecordRef),
-                    java.util.Collections.emptyList[Schema.Field]()
-                  )
-                },
-                classProps,
-                classAliases
-              )
-            )
-          case Some(fields) =>
-            fields
-              .parTraverse { case (fName, param) =>
-                import param.tpe.Underlying as Field
-                val nameOverride = getAnnotationStringArg[fieldName](param, "name")
-                // as avro4s: the @avroDoc of a value class documents the fields of that type (it has no schema of
-                // its own to carry the doc)
-                val fieldDoc = getAnnotationStringArg[avroDoc](param, "doc").orElse {
-                  if (Type[Field] <:< Type.of[AnyVal]) getTypeAnnotationStringArg[avroDoc, Field]("doc") else None
-                }
-                val fieldDefault =
-                  if (hasAnnotationType[avroNoDefault](param)) None
-                  else getAnnotationStringArg[avroDefault](param, "json")
-                val avroFixedSize = getAnnotationIntArg[avroFixed](param, "size")
-                val decimalOverride = getScalePrecision(param).map(sp => (sp.precision, sp.scale))
-                val fieldProps = getAllAnnotationTwoStringArgs[avroProp](param, "key", "value")
-                val fieldAliases = getAllAnnotationStringArgs[avroAlias](param, "alias")
-                val fieldNamespaceOverride = getAnnotationStringArg[avroNamespace](param, "namespace")
-                // The Scala default value, used as the schema default when `AvroConfig.scalaDefaultsInSchema` is on
-                // (unless `@avroDefault`/`@avroNoDefault` decide the default).
-                val scalaDefault: Option[Expr[Any]] =
-                  if (fieldDefault.isDefined || hasAnnotationType[avroNoDefault](param)) None
-                  else
-                    param.defaultValue.flatMap { method =>
-                      foldInstanceFree(method, "Default value")(
-                        onTypes = _ => Map.empty,
-                        onValues = _ => Map.empty
-                      ).toOption.map { defaultExpr =>
-                        import defaultExpr.Underlying as Default
-                        Expr.quote(Expr.splice(defaultExpr.value): Any)
-                      }
-                    }
-                Log.namedScope(s"Deriving schema for field $fName: ${Type[Field].prettyPrint}") {
-                  (avroFixedSize, decimalOverride) match {
-                    case (Some(_), _) if !(Type[Field] =:= Type.of[Array[Byte]] || Type[Field] =:= Type.of[String]) =>
-                      val err = SchemaDerivationError.AvroFixedOnNonByteArray(
-                        fName,
-                        Type[A].prettyPrint,
-                        Type[Field].prettyPrint
-                      )
-                      Log.error(err.message) >> MIO.fail(err)
-                    case (Some(size), _) =>
-                      val fixedName = nameOverride.getOrElse(fName)
-                      // as avro4s: the fixed type lives in the field's `@avroNamespace` or the enclosing record's
-                      val fixedNamespaceExpr: Expr[String] = fieldNamespaceOverride match {
-                        case Some(ns) => Expr(ns)
-                        case None     => namespaceExpr
-                      }
-                      MIO.pure {
-                        val fieldSchema = Expr.quote {
-                          AvroDerivationUtils.createFixed(
-                            Expr.splice(Expr(fixedName)),
-                            Expr.splice(fixedNamespaceExpr),
-                            Expr.splice(Expr(size))
-                          )
-                        }
-                        (
-                          fName,
-                          fieldSchema,
-                          nameOverride,
-                          fieldDoc,
-                          fieldDefault,
-                          fieldProps,
-                          fieldAliases,
-                          scalaDefault
-                        )
-                      }
-                    case (_, Some((precision, scale))) =>
-                      MIO.pure {
-                        val fieldSchema = Expr.quote {
-                          AvroDerivationUtils.decimalSchema(
-                            Expr.splice(Expr(precision)),
-                            Expr.splice(Expr(scale))
-                          )
-                        }
-                        (
-                          fName,
-                          fieldSchema,
-                          nameOverride,
-                          fieldDoc,
-                          fieldDefault,
-                          fieldProps,
-                          fieldAliases,
-                          scalaDefault
-                        )
-                      }
-                    case _ =>
-                      // as avro4s: the field's schema is derived as usual and then every named type in it is moved
-                      // to the field's namespace (at runtime: the types' names are not all known before)
-                      deriveSchemaRecursively[Field](using cleanCtx.nest[Field]).map { derivedFieldSchema =>
-                        val namespacedFieldSchema: Expr[Schema] = fieldNamespaceOverride match {
-                          case Some(ns) =>
-                            Expr.quote {
-                              AvroDerivationUtils.overrideNamespace(
-                                Expr.splice(derivedFieldSchema),
-                                Expr.splice(Expr(ns))
-                              )
-                            }
-                          case None => derivedFieldSchema
-                        }
-                        // as avro4s 5: @avroError on a field makes the field's record an error record
-                        val fieldSchema: Expr[Schema] =
-                          if (hasAnnotationType[avroError](param))
-                            Expr.quote(AvroDerivationUtils.asErrorRecord(Expr.splice(namespacedFieldSchema)))
-                          else namespacedFieldSchema
-                        (
-                          fName,
-                          fieldSchema,
-                          nameOverride,
-                          fieldDoc,
-                          fieldDefault,
-                          fieldProps,
-                          fieldAliases,
-                          scalaDefault
-                        )
-                      }
-                  }
-                }
-              }
-              .map { fieldPairs =>
-                val addFields = buildFieldsExpr(fieldPairs.toList)
-                // Step 3: set the fields on the self-record and apply annotations. The fields are added one statement
-                // at a time (instead of `f0 :: f1 :: ... :: Nil`), so no field is built in the middle of an expression:
-                // that would make the compiler keep every previous field on the stack and emit a stack map frame per
-                // branch listing all of them.
-                applyClassAnnotations(
-                  Expr.quote {
-                    val recordFields = new java.util.ArrayList[Schema.Field](Expr.splice(Expr(fieldPairs.toList.size)))
-                    Expr.splice(addFields(Expr.quote(recordFields)))
-                    AvroDerivationUtils.setRecordFields(Expr.splice(selfRecordRef), recordFields)
-                  },
-                  classProps,
-                  classAliases
+            applyClassAnnotations(
+              Expr.quote {
+                AvroDerivationUtils.setRecordFields(
+                  Expr.splice(selfRecordRef),
+                  java.util.Collections.emptyList[Schema.Field]()
                 )
-              }
+              },
+              classProps,
+              classAliases
+            )
+          case fieldPairs =>
+            val addFields = buildFieldsExpr(fieldPairs)
+            // Step 3: set the fields on the self-record and apply annotations. The fields are added one statement
+            // at a time (instead of `f0 :: f1 :: ... :: Nil`), so no field is built in the middle of an expression:
+            // that would make the compiler keep every previous field on the stack and emit a stack map frame per
+            // branch listing all of them.
+            applyClassAnnotations(
+              Expr.quote {
+                val recordFields = new java.util.ArrayList[Schema.Field](Expr.splice(Expr(fieldPairs.size)))
+                Expr.splice(addFields(Expr.quote(recordFields)))
+                AvroDerivationUtils.setRecordFields(Expr.splice(selfRecordRef), recordFields)
+              },
+              classProps,
+              classAliases
+            )
         }
 
         // Step 4: Cache the complete schema as a lazy val (body = setRecordFields + annotations)
         _ <- sfctx.setCachedSchema[A](schemaBody)
         result <- sfctx.getCachedSchema[A].map(_.get)
       } yield result
+    }
+
+    private type FieldSchema = (
+        String,
+        Expr[Schema],
+        Option[String],
+        Option[String],
+        Option[String],
+        List[(String, String)],
+        List[String],
+        Option[Expr[Any]]
+    )
+
+    /** The schemas of the `@avroField` members, derived like the ones of constructor fields of their types (without
+      * Scala defaults: they have none).
+      */
+    @scala.annotation.nowarn("msg=is never used")
+    private def computedFieldSchemas[A: SchemaForCtx](computedFields: List[ComputedField]): MIO[List[FieldSchema]] = {
+      implicit val avroDocT: Type[avroDoc] = SfTypes.AvroDoc
+      implicit val avroDefaultT: Type[avroDefault] = SfTypes.AvroDefault
+      implicit val avroPropT: Type[avroProp] = SfTypes.AvroProp
+      implicit val avroAliasT: Type[avroAlias] = SfTypes.AvroAlias
+      val cleanCtx: SchemaForCtx[A] = sfctx[A].copy(namespaceOverride = None)
+      NonEmptyList.fromList(computedFields) match {
+        case None         => MIO.pure(Nil)
+        case Some(fields) =>
+          fields
+            .parTraverse { field =>
+              import field.tpe.Underlying as Field
+              val method = field.method
+              val fieldDoc = getMethodAnnotationStringArg[avroDoc](method, "doc").orElse {
+                if (Type[Field] <:< Type.of[AnyVal]) getTypeAnnotationStringArg[avroDoc, Field]("doc") else None
+              }
+              val fieldDefault = getMethodAnnotationStringArg[avroDefault](method, "json")
+              val fieldProps = getAllMethodAnnotationTwoStringArgs[avroProp](method, "key", "value")
+              val fieldAliases = getAllMethodAnnotationStringArgs[avroAlias](method, "alias")
+              Log.namedScope(s"Deriving schema for computed field ${field.name}: ${Type[Field].prettyPrint}") {
+                deriveSchemaRecursively[Field](using cleanCtx.nest[Field]).map { fieldSchema =>
+                  val noScalaDefault: Option[Expr[Any]] = None
+                  val computed: FieldSchema =
+                    (
+                      field.name,
+                      fieldSchema,
+                      field.nameOverride,
+                      fieldDoc,
+                      fieldDefault,
+                      fieldProps,
+                      fieldAliases,
+                      noScalaDefault
+                    )
+                  computed
+                }
+              }
+            }
+            .map(_.toList)
+      }
+    }
+
+    @scala.annotation.nowarn("msg=is never used")
+    private def constructorFieldSchemas[A: SchemaForCtx](
+        nonTransientFields: List[(String, Parameter)]
+    ): MIO[List[FieldSchema]] = {
+      implicit val SchemaT: Type[Schema] = SfTypes.Schema
+      implicit val StringT: Type[String] = SfTypes.String
+      implicit val fieldNameT: Type[fieldName] = SfTypes.FieldName
+      implicit val avroDocT: Type[avroDoc] = SfTypes.AvroDoc
+      implicit val avroNamespaceT: Type[avroNamespace] = SfTypes.AvroNamespace
+      implicit val avroDefaultT: Type[avroDefault] = SfTypes.AvroDefault
+      implicit val avroFixedT: Type[avroFixed] = SfTypes.AvroFixed
+      implicit val avroScalePrecisionT: Type[avroScalePrecision] = SfTypes.AvroScalePrecision
+      implicit val avroErrorT: Type[avroError] = SfTypes.AvroError
+      implicit val avroPropT: Type[avroProp] = SfTypes.AvroProp
+      implicit val avroAliasT: Type[avroAlias] = SfTypes.AvroAlias
+      implicit val avroNoDefaultT: Type[avroNoDefault] = SfTypes.AvroNoDefault
+      val namespaceExpr: Expr[String] = computeNamespaceExpr[A]
+      // After consuming namespaceOverride for this record, clear it so it does not leak into nested field derivations.
+      val cleanCtx: SchemaForCtx[A] = sfctx[A].copy(namespaceOverride = None)
+      NonEmptyList.fromList(nonTransientFields) match {
+        case None =>
+          MIO.pure(Nil)
+        case Some(fields) =>
+          fields
+            .parTraverse { case (fName, param) =>
+              import param.tpe.Underlying as Field
+              val nameOverride = getAnnotationStringArg[fieldName](param, "name")
+              // as avro4s: the @avroDoc of a value class documents the fields of that type (it has no schema of
+              // its own to carry the doc)
+              val fieldDoc = getAnnotationStringArg[avroDoc](param, "doc").orElse {
+                if (Type[Field] <:< Type.of[AnyVal]) getTypeAnnotationStringArg[avroDoc, Field]("doc") else None
+              }
+              val fieldDefault =
+                if (hasAnnotationType[avroNoDefault](param)) None
+                else getAnnotationStringArg[avroDefault](param, "json")
+              val avroFixedSize = getAnnotationIntArg[avroFixed](param, "size")
+              val decimalOverride = getScalePrecision(param).map(sp => (sp.precision, sp.scale))
+              val fieldProps = getAllAnnotationTwoStringArgs[avroProp](param, "key", "value")
+              val fieldAliases = getAllAnnotationStringArgs[avroAlias](param, "alias")
+              val fieldNamespaceOverride = getAnnotationStringArg[avroNamespace](param, "namespace")
+              // The Scala default value, used as the schema default when `AvroConfig.scalaDefaultsInSchema` is on
+              // (unless `@avroDefault`/`@avroNoDefault` decide the default).
+              val scalaDefault: Option[Expr[Any]] =
+                if (fieldDefault.isDefined || hasAnnotationType[avroNoDefault](param)) None
+                else
+                  param.defaultValue.flatMap { method =>
+                    foldInstanceFree(method, "Default value")(
+                      onTypes = _ => Map.empty,
+                      onValues = _ => Map.empty
+                    ).toOption.map { defaultExpr =>
+                      import defaultExpr.Underlying as Default
+                      Expr.quote(Expr.splice(defaultExpr.value): Any)
+                    }
+                  }
+              Log.namedScope(s"Deriving schema for field $fName: ${Type[Field].prettyPrint}") {
+                (avroFixedSize, decimalOverride) match {
+                  case (Some(_), _) if !(Type[Field] =:= Type.of[Array[Byte]] || Type[Field] =:= Type.of[String]) =>
+                    val err = SchemaDerivationError.AvroFixedOnNonByteArray(
+                      fName,
+                      Type[A].prettyPrint,
+                      Type[Field].prettyPrint
+                    )
+                    Log.error(err.message) >> MIO.fail(err)
+                  case (Some(size), _) =>
+                    val fixedName = nameOverride.getOrElse(fName)
+                    // as avro4s: the fixed type lives in the field's `@avroNamespace` or the enclosing record's
+                    val fixedNamespaceExpr: Expr[String] = fieldNamespaceOverride match {
+                      case Some(ns) => Expr(ns)
+                      case None     => namespaceExpr
+                    }
+                    MIO.pure {
+                      val fieldSchema = Expr.quote {
+                        AvroDerivationUtils.createFixed(
+                          Expr.splice(Expr(fixedName)),
+                          Expr.splice(fixedNamespaceExpr),
+                          Expr.splice(Expr(size))
+                        )
+                      }
+                      (
+                        fName,
+                        fieldSchema,
+                        nameOverride,
+                        fieldDoc,
+                        fieldDefault,
+                        fieldProps,
+                        fieldAliases,
+                        scalaDefault
+                      )
+                    }
+                  case (_, Some((precision, scale))) =>
+                    MIO.pure {
+                      val fieldSchema = Expr.quote {
+                        AvroDerivationUtils.decimalSchema(
+                          Expr.splice(Expr(precision)),
+                          Expr.splice(Expr(scale))
+                        )
+                      }
+                      (
+                        fName,
+                        fieldSchema,
+                        nameOverride,
+                        fieldDoc,
+                        fieldDefault,
+                        fieldProps,
+                        fieldAliases,
+                        scalaDefault
+                      )
+                    }
+                  case _ =>
+                    // as avro4s: the field's schema is derived as usual and then every named type in it is moved
+                    // to the field's namespace (at runtime: the types' names are not all known before)
+                    deriveSchemaRecursively[Field](using cleanCtx.nest[Field]).map { derivedFieldSchema =>
+                      val namespacedFieldSchema: Expr[Schema] = fieldNamespaceOverride match {
+                        case Some(ns) =>
+                          Expr.quote {
+                            AvroDerivationUtils.overrideNamespace(
+                              Expr.splice(derivedFieldSchema),
+                              Expr.splice(Expr(ns))
+                            )
+                          }
+                        case None => derivedFieldSchema
+                      }
+                      // as avro4s 5: @avroError on a field makes the field's record an error record
+                      val fieldSchema: Expr[Schema] =
+                        if (hasAnnotationType[avroError](param))
+                          Expr.quote(AvroDerivationUtils.asErrorRecord(Expr.splice(namespacedFieldSchema)))
+                        else namespacedFieldSchema
+                      (
+                        fName,
+                        fieldSchema,
+                        nameOverride,
+                        fieldDoc,
+                        fieldDefault,
+                        fieldProps,
+                        fieldAliases,
+                        scalaDefault
+                      )
+                    }
+                }
+              }
+            }
+            .map(_.toList)
+      }
     }
 
     private def buildFieldsExpr[A: SchemaForCtx](

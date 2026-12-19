@@ -87,6 +87,8 @@ with a newer reader schema that adds fields with Scala defaults (`missing requir
 | Namespace of a type in the empty package | avro4s 5 (Scala 3): none; avro4s 4 (Scala 2): `"empty"` for records, `"<empty>"` (not a valid Avro namespace) for enums | None, on both Scala versions | Difference (Scala 2 only) |
 | Field name transforms (`FieldMapper`) | Yes (`SnakeCase`, custom; broken on avro4s 5) | Yes (3 built-in strategies — snake, kebab, Pascal case — plus a custom function via `withTransformFieldNames`) | Parity |
 | Constructor name transforms | Not built-in | Yes | Improvement |
+| Type name transforms | Not built-in | `withTransformTypeNames(f)`: records, enums, fixed types (decoders match subtypes by the transformed names) | Improvement |
+| Record name and doc set at runtime | Not built-in (`@AvroName` / `@AvroDoc` literals only) | `withRecordName(name)` / `withRecordDoc(doc)`: the derived instance's own record, recursive references included, and the encoder's records carry the renamed schema | Improvement |
 | Decimal config (precision/scale) | `@AvroScalePrecision` or implicit `ScalePrecision` | `AvroConfig.decimalConfig`, `@avroScalePrecision` | Parity (different API) |
 | Decimal rounding mode | Implicit `RoundingMode` (v4; v5: always `HALF_UP`) | `withRoundingMode(roundingMode)` / `withDecimalConfig(precision, scale, roundingMode)`; per field `@avroScalePrecision(precision, scale, roundingMode)` | Parity with v4 (different API); the per-field rounding mode is a superset |
 | Timestamp precision | A `SchemaFor` with the `timestamp-micros`/`-nanos` logical type | `withInstantPrecision`, `withLocalDateTimePrecision` | Parity (different API) |
@@ -112,6 +114,7 @@ with a newer reader schema that adds fields with Scala defaults (`missing requir
 | Aliases (`@AvroAlias` / `@avroAlias`) | Yes | Yes (stackable) | Parity |
 | Fixed size (`@AvroFixed` / `@avroFixed`) | Fields of bytes or a `String` (padded with zeros); value classes (v4) | Same | Parity |
 | Error type (`@AvroError` / `@avroError`) | v5 only (no v4 equivalent), on a type or a field | Yes (both Scala 2+3), on a type or a field | Improvement (we add it on Scala 2) |
+| Computed, encode-only field (`@avroField` on a `def`/`val` of the class body) | No (vulcan's `field(name, f)` in a hand-written codec) | Yes: added to the schema after the constructor's fields, written by the encoder, ignored by the decoder | Improvement |
 | Transient field (`@AvroTransient` / `@transientField`) | Yes (always decoded as `None`) | Yes (decoded as the default value, or `None` for an `Option` without one; other fields need a default) | Parity (superset) |
 | Default values | From constructor defaults (automatic; no `@AvroDefault` annotation exists upstream) | From constructor defaults (opt out: `withoutScalaDefaultsInSchema`), overridable with `@avroDefault(json)` | Parity |
 | Subtype ordering (`@AvroSortPriority` / `@avroSortPriority`) | Yes | Yes | Parity |

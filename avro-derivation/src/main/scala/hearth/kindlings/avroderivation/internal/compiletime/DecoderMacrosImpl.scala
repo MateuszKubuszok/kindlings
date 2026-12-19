@@ -52,7 +52,17 @@ trait DecoderMacrosImpl
           Expr.quote {
             val _ = Expr.splice(avroVal)
             val _ = Expr.splice(configVal)
-            Expr.splice(fromCtx(DecoderCtx.from(avroVal, configVal, derivedType = None, evaluatedConfig = evConfig)))
+            Expr.splice(
+              fromCtx(
+                DecoderCtx.from(
+                  avroVal,
+                  configVal,
+                  derivedType = None,
+                  evaluatedConfig = evConfig,
+                  instanceRoot = Some(Type[A].as_??)
+                )
+              )
+            )
           }
         }
       }
@@ -90,13 +100,14 @@ trait DecoderMacrosImpl
             config = configExpr,
             cache = cache,
             derivedType = selfType,
-            evaluatedConfig = evConfig
+            evaluatedConfig = evConfig,
+            instanceRoot = selfType
           )
 
           val schemaExpr: Expr[Schema] = runSafe {
             for {
               // In the instance's cache: nested record schemas are shared with the other schemas the decoder needs.
-              schema <- deriveSchemaInInstanceScope[A](configExpr, evConfig, cache)
+              schema <- deriveSchemaInInstanceScope[A](configExpr, evConfig, cache, instanceRoot = selfType)
               _ <- instanceCtx.setCachedSchemaForDecode[A](schema)
               cached <- instanceCtx.getCachedSchemaForDecode[A]
             } yield cached.get
@@ -253,7 +264,9 @@ trait DecoderMacrosImpl
       precomputedSchema: Option[Expr[org.apache.avro.Schema]] = None,
       evaluatedConfig: Option[AvroConfig] = None,
       // the instance's config (a lazy val of the instance), for lazy vals that must not read a `def`'s parameter
-      outerConfig: Option[Expr[AvroConfig]] = None
+      outerConfig: Option[Expr[AvroConfig]] = None,
+      // the type the instance is derived for, kept by `nest` (see `SchemaForCtx.instanceRoot`)
+      instanceRoot: Option[??] = None
   ) {
 
     def schemaConfig: Expr[AvroConfig] = outerConfig.getOrElse(config)
@@ -346,7 +359,8 @@ trait DecoderMacrosImpl
         config: Expr[AvroConfig],
         derivedType: Option[??],
         precomputedSchema: Option[Expr[org.apache.avro.Schema]] = None,
-        evaluatedConfig: Option[AvroConfig] = None
+        evaluatedConfig: Option[AvroConfig] = None,
+        instanceRoot: Option[??] = None
     ): DecoderCtx[A] = DecoderCtx(
       tpe = Type[A],
       avroValue = avroValue,
@@ -354,7 +368,8 @@ trait DecoderMacrosImpl
       cache = ValDefsCache.mlocal,
       derivedType = derivedType,
       precomputedSchema = precomputedSchema,
-      evaluatedConfig = evaluatedConfig
+      evaluatedConfig = evaluatedConfig,
+      instanceRoot = instanceRoot
     )
   }
 
@@ -365,13 +380,18 @@ trait DecoderMacrosImpl
     */
   protected def cachedDecodeSchema[A: Type](implicit ctx: DecoderCtx[A]): MIO[Expr[org.apache.avro.Schema]] =
     ctx.outerConfig match {
-      case None    => deriveSelfContainedSchema[A](ctx.config, ctx.evaluatedConfig)
+      case None    => deriveSelfContainedSchema[A](ctx.config, ctx.evaluatedConfig, ctx.instanceRoot)
       case Some(_) =>
         ctx.getCachedSchemaForDecode[A].flatMap {
           case Some(cached) => MIO.pure(cached)
           case None         =>
             for {
-              schema <- deriveSchemaInInstanceScope[A](ctx.schemaConfig, ctx.evaluatedConfig, ctx.cache)
+              schema <- deriveSchemaInInstanceScope[A](
+                ctx.schemaConfig,
+                ctx.evaluatedConfig,
+                ctx.cache,
+                ctx.instanceRoot
+              )
               _ <- ctx.setCachedSchemaForDecode[A](schema)
               result <- ctx.getCachedSchemaForDecode[A]
             } yield result.get
@@ -507,8 +527,9 @@ trait DecoderMacrosImpl
                 // built once; otherwise it is built where it is used, from the call site's config.
                 val configExpr: Expr[AvroConfig] = ctx.schemaConfig
                 val schemaMIO =
-                  if (ctx.outerConfig.isEmpty) deriveSelfContainedSchema[Field](configExpr, ctx.evaluatedConfig)
-                  else deriveSchemaInInstanceScope[Field](configExpr, ctx.evaluatedConfig, ctx.cache)
+                  if (ctx.outerConfig.isEmpty)
+                    deriveSelfContainedSchema[Field](configExpr, ctx.evaluatedConfig, ctx.instanceRoot)
+                  else deriveSchemaInInstanceScope[Field](configExpr, ctx.evaluatedConfig, ctx.cache, ctx.instanceRoot)
                 schemaMIO.flatMap { schemaExpr =>
                   val callerFn = helperOpt.get
                   val decoder: Expr[AvroDecoder[Field]] = Expr.quote {

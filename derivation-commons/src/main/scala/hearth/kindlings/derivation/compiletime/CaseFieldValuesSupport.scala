@@ -55,6 +55,21 @@ trait CaseFieldValuesSupport { this: MacroCommons =>
     }
   }
 
+  /** Why `member` (a method of `A` the derivation calls on an instance, e.g. a computed field) cannot be called where
+    * the macro expands, or `None` if it can. `what` names the member for the user (e.g. "computed field").
+    */
+  protected def inaccessibleMemberReason[A: Type](member: Method, what: String): Option[String] =
+    if (member.isAvailable(AtCallSite)) None
+    else {
+      val typeName = Type.plainPrint[A]
+      val (visibility, where) = accessOf[A](member, typeName)
+      Some(
+        s"the $what `${member.name}` of $typeName is $visibility, so not accessible where the instance is derived, " +
+          s"and a derivation never reads a member around its visibility. Derive the instance $where, or provide the " +
+          "instance yourself"
+      )
+    }
+
   /** For polymorphic derivations (`Functor[F]`, ...) whose field reads run inside nested splices, where a failure
     * cannot be reported: aborts the macro expansion, before deriving anything, when `A` (e.g. `F[Any]`) or one of its
     * (transitive) subtypes is a case class with a field not accessible here.

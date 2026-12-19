@@ -109,7 +109,10 @@ trait AvroDecoderHandleAsEnumRuleImpl {
             // exact same logic — a plain simple class name ("Set") never matches "Set__Content".
             // Note: the schema record name is NOT passed through `transformConstructorNames` (only
             // enum-of-case-object symbols are), so we don't apply it here either — doing so would
-            // reintroduce a mismatch against the encoder.
+            // reintroduce a mismatch against the encoder. It is passed through `transformTypeNames`: with the config
+            // known now the names are the transformed constants; otherwise the derived names (constants) are matched
+            // against the record's name mapped back to the derived name it was transformed from (below).
+            implicit val avroNameT: Type[hearth.kindlings.avroderivation.annotations.avroName] = SfTypes.AvroName
             children
               .parTraverse { case (childName, child) =>
                 import child.Underlying as ChildType
@@ -117,9 +120,24 @@ trait AvroDecoderHandleAsEnumRuleImpl {
                   SchemaForCtx.from[ChildType](
                     dctx.config,
                     derivedType = dctx.derivedType,
-                    evaluatedConfig = dctx.evaluatedConfig
+                    evaluatedConfig = dctx.evaluatedConfig,
+                    instanceRoot = dctx.instanceRoot
                   )
-                val matchNameExpr: Expr[String] = computeAvroNameExpr[ChildType]
+                // (name to match, derived name to map the record's name back to)
+                val (matchNameExpr, untransformed): (Expr[String], Option[String]) =
+                  if (dctx.evaluatedConfig.isDefined || childSchemaCtx.isInstanceRoot[ChildType])
+                    (computeAvroNameExpr[ChildType], None)
+                  else
+                    getTypeAnnotationStringArg[hearth.kindlings.avroderivation.annotations.avroName, ChildType](
+                      "name"
+                    ) match {
+                      case Some(explicitName) => (Expr(explicitName), None)
+                      case None               =>
+                        derivedAvroName[ChildType] match {
+                          case Right(derivedName) => (Expr(derivedName), Some(derivedName))
+                          case Left(_)            => (computeAvroNameExpr[ChildType], None)
+                        }
+                    }
                 Log.namedScope(s"Deriving decoder for enum case $childName: ${Type[ChildType].prettyPrint}") {
                   deriveDecoderRecursively[ChildType](using dctx.nest[ChildType](dctx.avroValue)).flatMap {
                     decodedExpr =>
@@ -129,24 +147,37 @@ trait AvroDecoderHandleAsEnumRuleImpl {
                             Expr.quote(Expr.splice(helper(dctx.avroValue, dctx.config)).asInstanceOf[A])
                           case None => Expr.quote(Expr.splice(decodedExpr).asInstanceOf[A])
                         }
-                        (matchNameExpr, thenExpr)
+                        (matchNameExpr, thenExpr, untransformed)
                       }
                   }
                 }
               }
-              .map { dispatchers =>
-                val knownNamesExpr: Expr[List[String]] = flatListOf(dispatchers.toList.map(_._1))
+              .map { dispatchersWithNames =>
+                val dispatchers = dispatchersWithNames.toList.map { case (name, thenExpr, _) => (name, thenExpr) }
+                val derivedNames = dispatchersWithNames.toList.flatMap(_._3)
+                val knownNamesExpr: Expr[List[String]] = flatListOf(dispatchers.map(_._1))
+                val recordNameExpr: Expr[String] =
+                  if (derivedNames.isEmpty)
+                    Expr.quote(Expr.splice(dctx.avroValue).asInstanceOf[GenericRecord].getSchema.getName)
+                  else
+                    Expr.quote {
+                      val name = Expr.splice(dctx.avroValue).asInstanceOf[GenericRecord].getSchema.getName
+                      if (AvroDerivationUtils.hasTypeNameTransform(Expr.splice(dctx.config)))
+                        AvroDerivationUtils.originalTypeName(
+                          Expr.splice(dctx.config),
+                          name,
+                          Expr.splice(Expr(derivedNames.mkString("\u0000")))
+                        )
+                      else name
+                    }
                 // The record name is read once, and one flat `match` dispatches on it (see FlatNameDispatch).
                 ValDefs
-                  .createVal[String](
-                    Expr.quote(Expr.splice(dctx.avroValue).asInstanceOf[GenericRecord].getSchema.getName),
-                    FreshName.FromPrefix("recordName")
-                  )
+                  .createVal[String](recordNameExpr, FreshName.FromPrefix("recordName"))
                   .use { recordName =>
                     val errorExpr: Expr[A] = Expr.quote {
                       AvroDerivationUtils.failedToMatchSubtype(Expr.splice(recordName), Expr.splice(knownNamesExpr))
                     }
-                    matchOnName[A](recordName, dispatchers.toList, errorExpr)
+                    matchOnName[A](recordName, dispatchers, errorExpr)
                   }
               }
           }

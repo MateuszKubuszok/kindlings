@@ -29,4 +29,7 @@ private[compiletime] object SchemaDerivationError {
     override def message: String =
       s"@avroNoDefault and @avroDefault cannot both be present on field '$fieldName' of $tpeName"
   }
+  final case class InvalidComputedField(reason: String) extends SchemaDerivationError {
+    override def message: String = reason
+  }
 }
