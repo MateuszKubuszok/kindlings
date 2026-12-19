@@ -1,6 +1,7 @@
 # Hearth (Scala 2): a member's annotations are empty until its signature is completed
 
-Found while adding `@avroField` (kubuszok/kindlings#431).
+Found while adding `@avroField` (kubuszok/kindlings#431). **Status: fixed in kubuszok/hearth#480** (Hearth
+`0.4.6-63-gdc5786aa-SNAPSHOT` and later); the Kindlings workaround described below was removed.
 
 On Scala 2, `UntypedMethod.annotations` / `annotationTypes` (and so `Method.annotations`) read `symbol.annotations`
 without completing the symbol first. The annotations of a `def`/`val` in a class body are entered by the namer when the
@@ -24,10 +25,11 @@ reading it) saw it, so the encoder wrote past the end of the record (`ArrayIndex
 `GenericData.Record.put`). Seen only after a clean build (`test-jvm-2_13` on a fresh server): incremental compilation
 had `Order` compiled already.
 
-Workaround in Kindlings (`SchemaForMacrosImpl.computedFieldsOf`): convert the candidate methods to typed ones and
+Former workaround in Kindlings (`SchemaForMacrosImpl.computedFieldsOf`): convert the candidate methods to typed ones and
 resolve their signature (`arity`) before reading `annotationTypes`. The regression test is
 `AvroBytecodeSizeSpec` (`AvroRuntimeNameInstances.orderEncoder`, derived in a file sorted before the one defining
-`CfOrder`), which fails on a clean Scala 2.13 build without the workaround.
+`CfOrder`), which failed on a clean Scala 2.13 build without the workaround
+before the Hearth fix and is kept as the regression test.
 
-Suggested Hearth fix: complete the symbol (`symbol.info` / `initialize`) in the Scala 2 `annotations` and
+Hearth fix (#480): complete the symbol (`symbol.info` / `initialize`) in the Scala 2 `annotations` and
 `annotationTypes` of `UntypedMethod` (and of parameters, if they have the same problem).
