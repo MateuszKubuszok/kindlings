@@ -18,10 +18,21 @@ import hearth.MacroCommonsScala2
 private[compiletime] trait NotNestedInAvroDerivation { this: MacroCommonsScala2 =>
 
   protected def abortWhenNestedInAvroDerivation(macroName: String): Unit = {
+    // The owners this expansion is typed in: a derivation nested in an outer one (an implicit argument the compiler
+    // inserted while the outer one searched for an instance, or code the outer one type checks) is typed in the owner of
+    // the outer one or in definitions within it. A `derived` written in the user's code that is type checked while
+    // another derivation is open (e.g. a companion's untyped `implicit val enc = AvroEncoder.derived[A]`, whose type the
+    // outer search needs) is typed in its own definition, outside of the outer one: it expands as usual.
+    val owners: List[Any] = {
+      def chain(symbol: c.Symbol): List[Any] =
+        if (symbol == null || symbol == c.universe.NoSymbol) Nil else symbol :: chain(symbol.owner)
+      chain(c.internal.enclosingOwner)
+    }
     val nested = c.openMacros.exists { open =>
       (open.macroApplication ne c.macroApplication) && {
         val symbol = open.macroApplication.symbol
-        symbol != null && symbol.fullName.startsWith("hearth.kindlings.avroderivation.")
+        symbol != null && symbol.fullName.startsWith("hearth.kindlings.avroderivation.") &&
+        owners.contains(open.internal.enclosingOwner)
       }
     }
     if (nested)
