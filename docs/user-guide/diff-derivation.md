@@ -389,7 +389,7 @@ Override the default 5-second derivation timeout:
 scalacOptions += "-Xmacro-settings:diffDerivation.timeout=30s"
 ```
 
-Supported formats: `30` (seconds), `30s`, `5000ms`, `1m`.
+Supported formats: `30` (seconds), and anything `scala.concurrent.duration.Duration` parses (`30s`, `5000ms`, `1m`, `1h`).
 
 ## Comparison with difflicious and diffx
 

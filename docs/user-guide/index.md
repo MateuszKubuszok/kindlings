@@ -199,7 +199,8 @@ If a specific type hierarchy legitimately needs more time, you can raise the lim
 -Xmacro-settings:jsoniterDerivation.timeout=1m
 ```
 
-Supported formats: plain integer (seconds), `Ns`, `Nms`, `Nm`.
+Supported formats: plain integer (seconds), and anything `scala.concurrent.duration.Duration` parses (`30s`, `5000ms`,
+`1m`, `1.5s`, `1h`).
 
 ### No imports for integration modules
 

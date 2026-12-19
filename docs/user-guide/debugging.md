@@ -129,6 +129,7 @@ Supported formats:
 | Seconds | `300s` or `300seconds` | 300 seconds |
 | Milliseconds | `5000ms` or `5000milliseconds` | 5 seconds |
 | Minutes | `5m` or `5minutes` | 5 minutes |
+| Anything `scala.concurrent.duration.Duration` parses | `1.5s`, `500 millis`, `2 minutes`, `1h` | as written |
 
 Invalid values emit a compiler warning and fall back to the 5-second default.
 

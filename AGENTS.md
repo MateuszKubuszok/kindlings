@@ -180,7 +180,8 @@ Override per-module via `-Xmacro-settings`:
 -Xmacro-settings:circeDerivation.timeout=5000ms
 ```
 
-Supported formats: plain integer (seconds), `Ns`/`Nseconds`, `Nms`/`Nmilliseconds`, `Nm`/`Nminutes`.
+Supported formats: plain integer (seconds), and anything `scala.concurrent.duration.Duration` parses (`Ns`, `Nms`,
+`Nm`, `1.5s`, `500 millis`, `1h`; read with Hearth's `Data#asFiniteDuration`).
 Each module reads from its own settings namespace (e.g. `jsoniterDerivation`, `catsDerivation`).
 Invalid values emit a compiler warning and fall back to default.
 
