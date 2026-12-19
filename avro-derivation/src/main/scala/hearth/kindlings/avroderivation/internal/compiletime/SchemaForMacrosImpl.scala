@@ -623,19 +623,11 @@ trait SchemaForMacrosImpl
     implicit val fieldNameT: Type[fieldName] = SfTypes.FieldName
     implicit val transientFieldT: Type[transientField] = SfTypes.TransientField
     val avroFieldType = UntypedType.fromTyped[avroField]
-    // On Scala 2 the annotations of a member are only known once its signature is: a member whose class has not been
-    // type checked yet (defined in a file compiled after the one deriving the instance) reports none until then.
-    // Hearth reads them without completing the signature, so the members which could be computed fields (not
-    // constructors, case accessors or synthetic ones) are converted to typed methods, resolving their signatures
-    // (`arity`), before their annotations are read.
     val annotated = UntypedType
       .fromTyped[A]
       .unsortedMethods
       .filter(m => !m.isConstructor && !m.isCaseField && !m.isSynthetic)
-      .filter { m =>
-        val _ = m.asTyped[A].arity
-        m.annotationTypes.exists(_ <:< avroFieldType)
-      }
+      .filter(_.annotationTypes.exists(_ <:< avroFieldType))
     if (annotated.isEmpty || SingletonValue.unapply(Type[A]).isDefined) Right(Nil)
     else {
       val typeName = Type.prettyPrint[A]
