@@ -29,12 +29,46 @@ final case class RiEvent(at: RiUtcInstant)
 @avroProp("x", "y") final case class RiWrappedRecord(value: RiPlain) extends AnyVal
 final case class RiPlain(a: Int)
 
+@avroProp("k", "list") final case class RiTagList(value: List[Int]) extends AnyVal
+@avroProp("k", "map") final case class RiTagMap(value: Map[String, Int]) extends AnyVal
+final case class RiTagged(list: RiTagList, map: RiTagMap)
+
+final case class RiPart(a: String, b: String)
+object RiPart {
+  implicit val schemaFor: AvroSchemaFor[RiPart] = new AvroSchemaFor[RiPart] {
+    val schema: Schema = SchemaBuilder.record("RiPartV2").fields().requiredString("a").endRecord()
+  }
+}
+final case class RiWithPart(part: RiPart)
+final case class RiAliased(a: String)
+object RiAliased {
+  implicit val schemaFor: AvroSchemaFor[RiAliased] = new AvroSchemaFor[RiAliased] {
+    val schema: Schema =
+      SchemaBuilder
+        .record("RiAliasedV2")
+        .fields()
+        .name("renamed")
+        .aliases("a")
+        .`type`()
+        .stringType()
+        .noDefault()
+        .endRecord()
+  }
+}
+final case class RiWithAliased(aliased: RiAliased)
+
 // kubuszok/kindlings#429
 final case class RiStamped(at: java.time.Instant)
+final case class RiStampedNested(
+    maybe: Option[java.time.Instant],
+    list: List[java.time.Instant],
+    map: Map[String, java.time.Instant]
+)
 
 object RiMicros {
   implicit val config: AvroConfig = AvroConfig.default.withInstantPrecision(TimestampPrecision.Micros)
   val decoder: AvroDecoder[RiStamped] = AvroDecoder.derived[RiStamped]
+  val nestedDecoder: AvroDecoder[RiStampedNested] = AvroDecoder.derived[RiStampedNested]
 }
 
 // kubuszok/kindlings#434
@@ -106,6 +140,34 @@ final class AvroReportedIssuesSpec extends MacroSuite {
   test("#430: @avroProp on a value class wrapping a record is an error, not dropped") {
     val error = intercept[IllegalArgumentException](AvroSchemaFor.schemaOf[RiWrappedRecord])
     assert(error.getMessage.contains("Put @avroProp on the wrapped type instead"), error.getMessage)
+  }
+
+  test("#430: @avroProp on a value class wrapping an array or a map") {
+    val schema = AvroSchemaFor.schemaOf[RiTagged]
+    schema.getField("list").schema.getProp("k") ==> "list"
+    schema.getField("list").schema.getType ==> Schema.Type.ARRAY
+    schema.getField("map").schema.getProp("k") ==> "map"
+    schema.getField("map").schema.getType ==> Schema.Type.MAP
+  }
+
+  test("#436: a field missing from the user schema is an error; a field is found by an alias") {
+    val error = intercept[org.apache.avro.AvroRuntimeException](
+      AvroEncoder.derived[RiWithPart].encode(RiWithPart(RiPart("A", "B")))
+    )
+    assert(error.getMessage.contains("RiPart is not in the schema of the AvroSchemaFor"), error.getMessage)
+    val aliased = AvroEncoder.derived[RiWithAliased].encode(RiWithAliased(RiAliased("A"))).asInstanceOf[GenericRecord]
+    aliased.get("aliased").asInstanceOf[GenericRecord].get("renamed") ==> "A"
+  }
+
+  test("#429: the time-unit check looks into options, lists and maps") {
+    val at = java.time.Instant.parse("2026-01-02T03:04:05.123Z")
+    val file = AvroIO.toDataFile(List(RiStampedNested(Some(at), List(at), Map("k" -> at))))(
+      AvroEncoder.derived[RiStampedNested]
+    )
+    val error = intercept[org.apache.avro.AvroTypeException](AvroIO.fromDataFile(file)(RiMicros.nestedDecoder))
+    List("RiStampedNested.maybe:", "RiStampedNested.list[]:", "RiStampedNested.map{}:").foreach { path =>
+      assert(error.getMessage.contains(path), error.getMessage)
+    }
   }
 
   test("#429: fromDataFile rejects data written with other time units than the decoder reads") {
