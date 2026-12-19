@@ -219,4 +219,11 @@ final class AvroReportedIssuesSpec extends MacroSuite {
     val record = encoder.encode(RiPageHolder(RiPage(List(RiPageItem(1))))).asInstanceOf[GenericRecord]
     record.get("p").asInstanceOf[java.util.List[?]].size ==> 1
   }
+
+  test("#439: a field's user generic instance is completed with the derived instance of its type argument") {
+    val encoder = AvroEncoder.derived[RiPageHolder]
+    encoder.schema.getField("p").schema.getType ==> Schema.Type.ARRAY
+    val record = encoder.encode(RiPageHolder(RiPage(List(RiPageItem(1))))).asInstanceOf[GenericRecord]
+    record.get("p").asInstanceOf[java.util.List[?]].size ==> 1
+  }
 }

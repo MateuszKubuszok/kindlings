@@ -8,12 +8,16 @@ final private[avroderivation] class EncoderMacros(val c: blackbox.Context)
     extends MacroCommonsScala2
     with AnnotationSupport
     with LoadStandardExtensionsOnce
+    with NotNestedInAvroDerivation
     with SchemaForMacrosImpl
     with EncoderMacrosImpl {
 
   def deriveEncoderImpl[A: c.WeakTypeTag](
       config: c.Expr[AvroConfig]
-  ): c.Expr[AvroEncoder[A]] = deriveEncoderTypeClass[A](config)
+  ): c.Expr[AvroEncoder[A]] = {
+    abortWhenNestedInAvroDerivation("AvroEncoder.derived")
+    deriveEncoderTypeClass[A](config)
+  }
 
   def deriveInlineEncodeImpl[A: c.WeakTypeTag](
       value: c.Expr[A]
