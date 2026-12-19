@@ -5,6 +5,7 @@ import hearth.MacroCommons
 import hearth.fp.effect.*
 import hearth.std.*
 
+import hearth.kindlings.avroderivation.annotations.avroProp
 import hearth.kindlings.avroderivation.internal.runtime.AvroDerivationUtils
 
 import org.apache.avro.Schema
@@ -37,9 +38,28 @@ trait AvroSchemaForHandleAsValueTypeRuleImpl {
                     )
                   }))
                 case None =>
+                  implicit val avroPropT: Type[avroProp] = SfTypes.AvroProp
+                  implicit val SchemaT: Type[Schema] = SfTypes.Schema
+                  @scala.annotation.nowarn("msg=is never used")
+                  implicit val StringT: Type[String] = SfTypes.String
+                  // class-level @avroProp: on a copy of the wrapped type's schema (was dropped, kindlings#430)
+                  val props = getAllTypeAnnotationTwoStringArgs[avroProp, A]("key", "value")
                   for {
                     innerResult <- deriveSchemaRecursively[Inner](using sfctx.nest[Inner])
-                  } yield Rule.matched(innerResult)
+                  } yield
+                    if (props.isEmpty) Rule.matched(innerResult)
+                    else {
+                      val propsExpr = props.foldRight(Expr.quote(List.empty[(String, String)])) { case ((k, v), acc) =>
+                        Expr.quote((Expr.splice(Expr(k)), Expr.splice(Expr(v))) :: Expr.splice(acc))
+                      }
+                      Rule.matched(Expr.quote {
+                        AvroDerivationUtils.withValueClassProps(
+                          Expr.splice(innerResult),
+                          Expr.splice(propsExpr),
+                          Expr.splice(Expr(Type.plainPrint[A]))
+                        )
+                      })
+                    }
               }
 
             case _ =>

@@ -90,7 +90,7 @@ All methods take an implicit/using `AvroConfig` parameter (defaults to `AvroConf
 | `AvroIO.toJson[A](value)` | Encode to Avro JSON format |
 | `AvroIO.fromJson[A](json)` | Decode from Avro JSON format |
 | `AvroIO.toDataFile[A](values, codec)` | Write an Avro object container file (the schema in the header, then the records; `codec` is optional, e.g. `CodecFactory.deflateCodec(6)`) — avro4s' `AvroOutputStream.data` |
-| `AvroIO.fromDataFile[A](bytes)` | Read every record of an Avro object container file, resolving the writer's schema (from the header) to the decoder's — avro4s' `AvroInputStream.data` |
+| `AvroIO.fromDataFile[A](bytes)` | Read every record of an Avro object container file, resolving the writer's schema (from the header) to the decoder's — avro4s' `AvroInputStream.data`. Fails when a timestamp or time field was written with other units than the decoder reads (`timestamp-millis` read as `timestamp-micros`, ...): Avro would resolve it to a wrong value |
 
 ### Type hierarchy
 
@@ -195,7 +195,7 @@ named and given in any order (`@avroScalePrecision(scale = 2, precision = 10)`).
 | `@avroDoc("text")` | Type, Field | Add documentation to the schema |
 | `@avroDoc("text")` on a value class | Type | Documents the fields of that type (a value class has no schema of its own), unless the field has its own `@avroDoc` |
 | `@avroNamespace("ns")` | Type, Field | Set the Avro namespace for a specific type. On a sealed trait it also applies to the subtypes that have no `@avroNamespace` of their own. On a field, it moves **every** named type (record, enum, fixed) below the field to that namespace — through unions, options, collections, maps and nested records — taking precedence over the types' own annotations, as avro4s does |
-| `@avroProp("key", "value")` | Type, Field | Add custom Avro properties (stackable). The value is always a String, as in avro4s 4 |
+| `@avroProp("key", "value")` | Type, Field | Add custom Avro properties (stackable). The value is always a String, as in avro4s 4. On a value class it goes on a copy of the wrapped type's schema (e.g. `"adjust-to-utc"` on an `Instant`'s `long`); a value class wrapping a record, an enum, a fixed or a union is an error, because that schema is shared |
 | `@avroAlias("alias")` | Type, Field | Add schema aliases for evolution (stackable) |
 
 ### Schema control
@@ -429,6 +429,25 @@ A field with no default whose value is `null`, or which is absent from the recor
 older schema), fails to decode with an `AvroTypeException` such as `Cannot decode null as ENUM`. Up to 0.4.1 enums,
 fixed values, UUIDs and ISO-8601 offset date-times threw a `NullPointerException` instead, and a literal type such as
 `0` decoded `null` as `0`. A field with a Scala default decodes to the default.
+
+A decoding error names the field it was raised in, with the path through nested records:
+`AvroFieldDecodingException: Customer.address.street.name: Cannot decode null as STRING` (an `AvroTypeException`, with
+`path`, `reason` and the original error as its cause).
+
+## Maps
+
+A `Map` field is written in the map's own iteration order, so a `ListMap`, `VectorMap` or `SortedMap` decides the order
+of the entries on the wire (Avro readers ignore it, but pinned bytes and content hashes do not). Up to 0.4.1 derived
+maps were written in `java.util.HashMap` order, and 0.4.1 also reordered the entries of a field with `@avroNamespace`,
+even those of a user encoder's `LinkedHashMap`.
+
+## A user `AvroSchemaFor` for a nested type
+
+A given `AvroSchemaFor[Item]` (or `AvroDecoder[Item]`) without an `AvroEncoder[Item]` is the schema of every `Item` field:
+the derived encoder builds `Item`'s records with that schema and puts the fields by name, so a schema that renames the
+record, moves it to another namespace or reorders its fields is honoured (also in `Option`s and collections), as in
+avro4s. A field the schema does not have is an error. Up to 0.4.1 the record kept the derived schema and its fields
+were put by position (silently swapped values, `UnresolvedUnionException` under `Option`).
 
 ## Comparison with avro4s
 

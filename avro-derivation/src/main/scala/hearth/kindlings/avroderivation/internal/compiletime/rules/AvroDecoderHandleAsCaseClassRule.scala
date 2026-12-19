@@ -290,12 +290,56 @@ trait AvroDecoderHandleAsCaseClassRuleImpl {
               // The parameters are known up front, so a failure does not depend on how the fields are bound.
               construct(fieldData.toList.map { case (fName, decodedExpr, _) => (fName, decodedExpr) }) match {
                 case Right(_) =>
-                  val constructed: Expr[A] = boundFields.use { fields =>
-                    construct(fields) match {
-                      case Right(constructExpr) => constructExpr.value.asInstanceOf[Expr[A]]
-                      case Left(error)          => throw new IllegalStateException(error) // checked above
-                    }
-                  }
+                  // A failure names the field (and, through nested records, the path) it was decoding
+                  // (kubuszok/kindlings#434): each field without a default stores its name in a local before it is
+                  // decoded, and one try/catch around the whole construction (not one per argument, see above) adds
+                  // it to the error.
+                  val recordName = Expr(Type.shortName[A])
+                  val decodingField =
+                    ValDefs.createVar[String](
+                      Expr.quote(null.asInstanceOf[String]),
+                      FreshName.FromPrefix("decodingField")
+                    )
+                  val trackedNames: Set[String] =
+                    fieldData.toList.collect { case (name, _, ownDef) if !ownDef => name }.toSet
+                  val constructed: Expr[A] =
+                    if (trackedNames.isEmpty)
+                      // every field has a default, and decodes to it on an error: nothing to name
+                      boundFields.use { fields =>
+                        construct(fields) match {
+                          case Right(constructExpr) => constructExpr.value.asInstanceOf[Expr[A]]
+                          case Left(error)          => throw new IllegalStateException(error) // checked above
+                        }
+                      }
+                    else
+                      boundFields.map2(decodingField)((_, _)).use { case (fields, (currentField, setCurrentField)) =>
+                        val tracked = fields.map { case (fName, fieldValue) =>
+                          if (trackedNames(fName)) {
+                            import fieldValue.{Underlying as Field, value as fieldExpr}
+                            val withName: Expr[Field] = Expr.quote {
+                              Expr.splice(setCurrentField(Expr(fName)))
+                              Expr.splice(fieldExpr)
+                            }
+                            (fName, withName.as_??)
+                          } else (fName, fieldValue)
+                        }
+                        construct(tracked) match {
+                          case Right(constructExpr) =>
+                            val constructedExpr = constructExpr.value.asInstanceOf[Expr[A]]
+                            Expr.quote {
+                              try Expr.splice(constructedExpr)
+                              catch {
+                                case decodeError: Throwable =>
+                                  throw AvroDerivationUtils.inField(
+                                    Expr.splice(recordName),
+                                    Expr.splice(currentField),
+                                    decodeError
+                                  )
+                              }
+                            }
+                          case Left(error) => throw new IllegalStateException(error) // checked above
+                        }
+                      }
                   MIO.pure(
                     Expr.quote {
                       val _ = AvroDerivationUtils.checkIsRecord(Expr.splice(dctx.avroValue))

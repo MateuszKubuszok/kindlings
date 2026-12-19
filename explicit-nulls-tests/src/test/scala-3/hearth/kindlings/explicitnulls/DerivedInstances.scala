@@ -40,19 +40,31 @@ object JsoniterInstances {
   import hearth.kindlings.jsoniterderivation.*
   given JsoniterConfig = JsoniterConfig.default
   val codecItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Item] = KindlingsJsonValueCodec.derived[Item]
-  val codecBuiltIns: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[BuiltIns] = KindlingsJsonValueCodec.derived[BuiltIns]
-  val codecJsonBuiltIns: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[JsonBuiltIns] = KindlingsJsonValueCodec.derived[JsonBuiltIns]
-  val codecCollections: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Collections] = KindlingsJsonValueCodec.derived[Collections]
-  val codecShape: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Shape] = KindlingsJsonValueCodec.derived[Shape]
-  val codecColor: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Color] = KindlingsJsonValueCodec.derived[Color]
-  val codecWrapper: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Wrapper] = KindlingsJsonValueCodec.derived[Wrapper]
+  val codecBuiltIns: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[BuiltIns] =
+    KindlingsJsonValueCodec.derived[BuiltIns]
+  val codecJsonBuiltIns: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[JsonBuiltIns] =
+    KindlingsJsonValueCodec.derived[JsonBuiltIns]
+  val codecCollections: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Collections] =
+    KindlingsJsonValueCodec.derived[Collections]
+  val codecShape: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Shape] =
+    KindlingsJsonValueCodec.derived[Shape]
+  val codecColor: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Color] =
+    KindlingsJsonValueCodec.derived[Color]
+  val codecWrapper: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Wrapper] =
+    KindlingsJsonValueCodec.derived[Wrapper]
   val codecTree: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Tree] = KindlingsJsonValueCodec.derived[Tree]
-  val codecEverything: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Everything] = KindlingsJsonValueCodec.derived[Everything]
-  val codecListOfItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[List[Item]] = KindlingsJsonValueCodec.derived[List[Item]]
-  val codecVectorOfItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Vector[Item]] = KindlingsJsonValueCodec.derived[Vector[Item]]
-  val codecSetOfItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Set[Item]] = KindlingsJsonValueCodec.derived[Set[Item]]
-  val codecOptionOfItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Option[Item]] = KindlingsJsonValueCodec.derived[Option[Item]]
-  val codecMapOfItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Map[String, Item]] = KindlingsJsonValueCodec.derived[Map[String, Item]]
+  val codecEverything: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Everything] =
+    KindlingsJsonValueCodec.derived[Everything]
+  val codecListOfItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[List[Item]] =
+    KindlingsJsonValueCodec.derived[List[Item]]
+  val codecVectorOfItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Vector[Item]] =
+    KindlingsJsonValueCodec.derived[Vector[Item]]
+  val codecSetOfItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Set[Item]] =
+    KindlingsJsonValueCodec.derived[Set[Item]]
+  val codecOptionOfItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Option[Item]] =
+    KindlingsJsonValueCodec.derived[Option[Item]]
+  val codecMapOfItem: com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec[Map[String, Item]] =
+    KindlingsJsonValueCodec.derived[Map[String, Item]]
 }
 
 object UbjsonInstances {

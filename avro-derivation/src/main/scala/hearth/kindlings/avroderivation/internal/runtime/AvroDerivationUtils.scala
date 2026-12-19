@@ -75,6 +75,29 @@ object AvroDerivationUtils {
   def addFieldProp(field: Schema.Field, key: String, value: String): Unit =
     field.addProp(key, value)
 
+  /** The schema of a value class with class-level `@avroProp`s: a copy of the wrapped type's schema with the properties
+    * added (e.g. `"adjust-to-utc"` on the `long` of a `timestamp-millis`), kubuszok/kindlings#430. The wrapped schema
+    * is not changed: it may come from a user's `AvroSchemaFor` and be shared. A named type or a union cannot be copied
+    * without changing every other use of it, so `@avroProp` belongs on the wrapped type there.
+    */
+  def withValueClassProps(schema: Schema, props: List[(String, String)], valueClass: String): Schema = {
+    val copy = schema.getType match {
+      case Schema.Type.ARRAY => Schema.createArray(schema.getElementType)
+      case Schema.Type.MAP   => Schema.createMap(schema.getValueType)
+      case Schema.Type.RECORD | Schema.Type.ENUM | Schema.Type.FIXED | Schema.Type.UNION =>
+        throw new IllegalArgumentException(
+          s"@avroProp on the value class $valueClass cannot be applied: it wraps ${schema.getType} " +
+            s"${if (schema.getType == Schema.Type.UNION) schema.toString else schema.getFullName}, whose schema is " +
+            "shared by all its uses. Put @avroProp on the wrapped type instead."
+        )
+      case primitive => Schema.create(primitive)
+    }
+    if (schema.getLogicalType != null) { val _ = schema.getLogicalType.addToSchema(copy) }
+    schema.getObjectProps.forEach((key, value) => if (copy.getObjectProp(key) == null) copy.addProp(key, value))
+    props.foreach { case (key, value) => copy.addProp(key, value) }
+    copy
+  }
+
   def addSchemaAlias(schema: Schema, alias: String): Unit =
     schema.addAlias(alias)
 
@@ -246,7 +269,7 @@ object AvroDerivationUtils {
   }
 
   def encodeMap[V](entries: Iterable[(String, V)], encodeValue: V => Any): util.HashMap[String, Any] = {
-    val map = new util.HashMap[String, Any]()
+    val map = new util.LinkedHashMap[String, Any]() // in the Scala map's order (kubuszok/kindlings#432)
     entries.foreach { case (k, v) => map.put(k, encodeValue(v)) }
     map
   }
@@ -451,6 +474,31 @@ object AvroDerivationUtils {
 
   /** Whether `NonFatal` would not match `error` (smaller than inlining the `NonFatal` extractor per decoded field). */
   def isFatal(error: Throwable): Boolean = !scala.util.control.NonFatal(error)
+
+  /** An error raised while decoding the field `field` of the record `record` (the Scala type's name), with the path of
+    * the nested records' fields it was raised in: `Order.address.street: Cannot decode null as STRING`
+    * (kubuszok/kindlings#434). `field` is null before the first field (the error is then the record's own) and fatal
+    * errors are rethrown as they are.
+    */
+  def inField(record: String, field: String, error: Throwable): Throwable =
+    if (field == null || isFatal(error)) error
+    else
+      error match {
+        case nested: hearth.kindlings.avroderivation.AvroFieldDecodingException =>
+          new hearth.kindlings.avroderivation.AvroFieldDecodingException(
+            record,
+            field :: nested.fields,
+            nested.reason,
+            nested.getCause
+          )
+        case other =>
+          new hearth.kindlings.avroderivation.AvroFieldDecodingException(
+            record,
+            List(field),
+            Option(other.getMessage).getOrElse(other.getClass.getName),
+            other
+          )
+      }
 
   /** The value of a record's field (found by name or alias), or [[MissingField]]: one lookup for a field with a
     * default, which decodes to the default when the record has no such field.
@@ -1008,6 +1056,36 @@ object AvroDerivationUtils {
     * fields annotated with `@avroNamespace`, whose named types live in another namespace than the one their encoders
     * know: Avro resolves union branches by the full name of the datum's schema.
     */
+  /** Puts the value of the field `index` of the derived (`structural`) schema into `record`, whose schema is a user's
+    * `AvroSchemaFor`: by the field's name (or one of the user schema's aliases), rebound to the user field's schema
+    * (kubuszok/kindlings#436). A field the user schema does not have is an error, not a silently misplaced value.
+    */
+  def putByName(record: GenericData.Record, structural: Schema, index: Int, value: Any): Unit = {
+    val name = structural.getFields.get(index).name
+    val field = fieldOf(record.getSchema, name)
+    if (field == null)
+      throw new org.apache.avro.AvroRuntimeException(
+        s"The field $name of ${structural.getFullName} is not in the schema of the AvroSchemaFor provided for it: " +
+          s"${record.getSchema}. Provide an AvroEncoder as well, or a schema with the same fields."
+      )
+    record.put(field.pos, rebindToSchema(value, field.schema))
+  }
+
+  /** The field of `schema` called `name`, or having it as an alias. */
+  private def fieldOf(schema: Schema, name: String): Schema.Field = {
+    val byName = schema.getField(name)
+    if (byName != null) byName
+    else {
+      val it = schema.getFields.iterator()
+      var found: Schema.Field = null
+      while (found == null && it.hasNext) {
+        val field = it.next()
+        if (field.aliases.contains(name)) found = field
+      }
+      found
+    }
+  }
+
   def rebindToSchema(value: Any, schema: Schema): Any =
     if (value == null) null
     else
@@ -1015,11 +1093,17 @@ object AvroDerivationUtils {
         case Schema.Type.RECORD =>
           value match {
             case record: GenericRecord if record.getSchema ne schema =>
+              // by name when the two schemas name the field alike (a user's schema may order the fields differently,
+              // kubuszok/kindlings#436), else by position
               val fields = schema.getFields
+              val source = record.getSchema
               val copy = new GenericData.Record(schema)
               var i = 0
               while (i < fields.size) {
-                copy.put(i, rebindToSchema(record.get(i), fields.get(i).schema))
+                val target = fields.get(i)
+                val sourceField = source.getField(target.name)
+                val value = if (sourceField != null) record.get(sourceField.pos) else record.get(i)
+                copy.put(i, rebindToSchema(value, target.schema))
                 i += 1
               }
               copy
@@ -1049,7 +1133,8 @@ object AvroDerivationUtils {
         case Schema.Type.MAP =>
           value match {
             case entries: util.Map[?, ?] =>
-              val copy = new util.HashMap[Any, Any](entries.size * 2)
+              // in the order of the encoded map (a user encoder's LinkedHashMap included), kubuszok/kindlings#432
+              val copy = new util.LinkedHashMap[Any, Any](entries.size * 2)
               val it = entries.entrySet().iterator()
               while (it.hasNext) {
                 val e = it.next()

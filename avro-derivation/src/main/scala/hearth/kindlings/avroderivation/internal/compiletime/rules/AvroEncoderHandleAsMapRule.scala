@@ -42,7 +42,9 @@ trait AvroEncoderHandleAsMapRuleImpl {
             val iterableExpr = isMap.asIterable(ectx.value)
             Rule.matched(
               Expr.quote {
-                val map = new java.util.HashMap[String, Any]()
+                // GenericDatumWriter writes the entries in this map's order: the Scala map's (a ListMap's, a
+                // SortedMap's), kubuszok/kindlings#432
+                val map = new java.util.LinkedHashMap[String, Any]()
                 val iter = Expr.splice(iterableExpr).asInstanceOf[Iterable[(String, Value)]].iterator
                 while (iter.hasNext) {
                   val entry = iter.next()

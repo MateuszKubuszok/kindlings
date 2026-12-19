@@ -14,6 +14,7 @@ import hearth.kindlings.avroderivation.annotations.{
   fieldName,
   transientField
 }
+import hearth.kindlings.avroderivation.{AvroDecoder, AvroEncoder, AvroSchemaFor}
 import hearth.kindlings.avroderivation.internal.runtime.AvroDerivationUtils
 import org.apache.avro.Schema
 import org.apache.avro.generic.GenericData
@@ -35,6 +36,23 @@ trait AvroEncoderHandleAsCaseClassRuleImpl {
     else None
 
   object AvroEncoderHandleAsCaseClassRule extends EncoderDerivationRule("handle as case class when possible") {
+
+    private lazy val ignoredSchemaImplicits: Seq[UntypedMethod] =
+      (Type.of[AvroSchemaFor.type].unsortedMethods ++ Type.of[AvroEncoder.type].unsortedMethods ++
+        Type.of[AvroDecoder.type].unsortedMethods).collect {
+        case method if method.isImplicit => method.asUntyped
+      }
+
+    /** The user's `AvroSchemaFor[A]` (or `AvroDecoder[A]`) of a nested case class with no `AvroEncoder[A]`: the
+      * parent's schema declares it for the field, so the record is built against it, its fields put by name
+      * (kubuszok/kindlings#436). Not for the type being derived, whose own schema is derived.
+      */
+    private def userSchemaOf[A: EncoderCtx]: Option[Expr[AvroSchemaFor[A]]] =
+      if (ectx.derivedType.exists(_.Underlying =:= Type[A])) None
+      else {
+        implicit val SchemaForA: Type[AvroSchemaFor[A]] = SfTypes.AvroSchemaFor[A]
+        summonUserInstance[AvroSchemaFor[A]](ignoredSchemaImplicits).toEither.toOption
+      }
 
     def apply[A: EncoderCtx]: MIO[Rule.Applicability[Expr[Any]]] =
       Log.info(s"Attempting to handle ${Type[A].prettyPrint} as a case class") >> {
@@ -140,32 +158,56 @@ trait AvroEncoderHandleAsCaseClassRuleImpl {
                     }
 
                   cachedSchemaForEncode[A].map { schemaExpr =>
-                    val recordPuts: Expr[GenericData.Record] => Expr[Unit] = { recordExpr =>
-                      fieldPutExprs.foldLeft(Expr.quote(()): Expr[Unit]) {
-                        case (acc, (idx, fieldEncoded, false)) =>
-                          Expr.quote {
-                            Expr.splice(acc)
-                            Expr.splice(recordExpr).put(Expr.splice(Expr(idx)), Expr.splice(fieldEncoded))
-                          }
-                        case (acc, (idx, fieldEncoded, true)) =>
-                          Expr.quote {
-                            Expr.splice(acc)
-                            Expr
-                              .splice(recordExpr)
-                              .put(
-                                Expr.splice(Expr(idx)),
-                                AvroDerivationUtils.rebindToSchema(
-                                  Expr.splice(fieldEncoded),
-                                  Expr.splice(recordExpr).getSchema.getFields.get(Expr.splice(Expr(idx))).schema
+                    userSchemaOf[A] match {
+                      case Some(userSchemaFor) =>
+                        val recordPuts: (Expr[GenericData.Record], Expr[Schema]) => Expr[Unit] = {
+                          (recordExpr, structural) =>
+                            fieldPutExprs.foldLeft(Expr.quote(()): Expr[Unit]) { case (acc, (idx, fieldEncoded, _)) =>
+                              Expr.quote {
+                                Expr.splice(acc)
+                                AvroDerivationUtils.putByName(
+                                  Expr.splice(recordExpr),
+                                  Expr.splice(structural),
+                                  Expr.splice(Expr(idx)),
+                                  Expr.splice(fieldEncoded)
                                 )
-                              )
+                              }
+                            }
+                        }
+                        Expr.quote {
+                          val structural = Expr.splice(schemaExpr)
+                          val record = new GenericData.Record(Expr.splice(userSchemaFor).schema)
+                          Expr.splice(recordPuts(Expr.quote(record), Expr.quote(structural)))
+                          record: Any
+                        }
+                      case None =>
+                        val recordPuts: Expr[GenericData.Record] => Expr[Unit] = { recordExpr =>
+                          fieldPutExprs.foldLeft(Expr.quote(()): Expr[Unit]) {
+                            case (acc, (idx, fieldEncoded, false)) =>
+                              Expr.quote {
+                                Expr.splice(acc)
+                                Expr.splice(recordExpr).put(Expr.splice(Expr(idx)), Expr.splice(fieldEncoded))
+                              }
+                            case (acc, (idx, fieldEncoded, true)) =>
+                              Expr.quote {
+                                Expr.splice(acc)
+                                Expr
+                                  .splice(recordExpr)
+                                  .put(
+                                    Expr.splice(Expr(idx)),
+                                    AvroDerivationUtils.rebindToSchema(
+                                      Expr.splice(fieldEncoded),
+                                      Expr.splice(recordExpr).getSchema.getFields.get(Expr.splice(Expr(idx))).schema
+                                    )
+                                  )
+                              }
                           }
-                      }
-                    }
-                    Expr.quote {
-                      val record = new GenericData.Record(Expr.splice(schemaExpr))
-                      Expr.splice(recordPuts(Expr.quote(record)))
-                      record: Any
+                        }
+                        Expr.quote {
+                          val record = new GenericData.Record(Expr.splice(schemaExpr))
+                          Expr.splice(recordPuts(Expr.quote(record)))
+                          record: Any
+                        }
                     }
                   }
                 }

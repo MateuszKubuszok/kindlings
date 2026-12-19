@@ -502,7 +502,10 @@ final class AvroUpstreamTestsOracleSpec extends AvroOracleSuite {
       K.topMapDouble,
       U.topMapDouble,
       Map("a" -> 1.2, "ç" -> 34.5, "阿夫罗" -> 54.3)
-    )()
+    )(
+      // map entries in the Scala map's order (kubuszok/kindlings#432), avro4s in java.util.HashMap order
+      "bytes: kindlings=060261333333333333f33f04c3a7000000000040414012e998bfe5a4abe7bd976666666666264b4000 upstream=060261333333333333f33f12e998bfe5a4abe7bd976666666666264b4004c3a7000000000040414000"
+    )
     cmp("MapEncoderTest: top level Map[String, String]", K.topMapString, U.topMapString, Map("a" -> "b", "ç" -> "đ"))()
     cmp("MapDecoderTest: top level Map[String, Seq[String]]", K.topMapSeq, U.topMapSeq, Map("a" -> Seq("b")))()
     cmp("MapEncoderTest: top level Map[String, CaseClass]", K.topMapRecord, U.topMapRecord, Map("a" -> AuSong("s")))()
@@ -573,13 +576,19 @@ final class AvroUpstreamTestsOracleSpec extends AvroOracleSuite {
       assertEquals(failure(K.defaultInstants), Some("java.lang.ArithmeticException"))
       assertEquals(failure(K.defaultInstants), failure(U.defaultInstants))
     }
-    cmp("DefaultValueSchemaTest: maps, sets and seqs", K.defaultValues, U.defaultValues, AuDefaultValues())()
+    cmp("DefaultValueSchemaTest: maps, sets and seqs", K.defaultValues, U.defaultValues, AuDefaultValues())(
+      // map entries in the Scala map's order (kubuszok/kindlings#432), avro4s in java.util.HashMap order
+      "bytes: kindlings=0a73616d6d792a00cdcccccccccc1840e0a19da8c0550408686f6d652873616d6d79277320686f6d65206164647265737308776f726b2873616d6d79277320776f726b2061646472657373000416416476656e7475726f75730e48656c7066756c00040e120000 upstream=0a73616d6d792a00cdcccccccccc1840e0a19da8c0550408776f726b2873616d6d79277320776f726b206164647265737308686f6d652873616d6d79277320686f6d652061646472657373000416416476656e7475726f75730e48656c7066756c00040e120000"
+    )
     cmp(
       "DefaultValueSchemaTest: optional Seq, Set and Map",
       K.optionalDefaultValues,
       U.optionalDefaultValues,
       AuOptionalDefaultValues()
-    )()
+    )(
+      // map entries in the Scala map's order (kubuszok/kindlings#432), avro4s in java.util.HashMap order
+      "bytes: kindlings=00000a73616d6d79002a000000cdcccccccccc184000e0a19da8c055000408686f6d652873616d6d79277320686f6d65206164647265737308776f726b2873616d6d79277320776f726b206164647265737300000416416476656e7475726f75730e48656c7066756c0000040e12000000 upstream=00000a73616d6d79002a000000cdcccccccccc184000e0a19da8c055000408776f726b2873616d6d79277320776f726b206164647265737308686f6d652873616d6d79277320686f6d65206164647265737300000416416476656e7475726f75730e48656c7066756c0000040e12000000"
+    )
     cmp(
       "DefaultValueSchemaTest: None for an optional sealed trait",
       K.dogProspect,
