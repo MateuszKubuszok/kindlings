@@ -423,6 +423,13 @@ import hearth.kindlings.avroderivation.debug._
 
 This enables `LogDerivation` implicits for `AvroSchemaFor`, `AvroEncoder`, and `AvroDecoder`, printing the derivation steps to the compiler output.
 
+## Null values
+
+A field with no default whose value is `null`, or which is absent from the record's schema (a record written with an
+older schema), fails to decode with an `AvroTypeException` such as `Cannot decode null as ENUM`. Up to 0.4.1 enums,
+fixed values, UUIDs and ISO-8601 offset date-times threw a `NullPointerException` instead, and a literal type such as
+`0` decoded `null` as `0`. A field with a Scala default decodes to the default.
+
 ## Comparison with avro4s
 
 ### Feature differences

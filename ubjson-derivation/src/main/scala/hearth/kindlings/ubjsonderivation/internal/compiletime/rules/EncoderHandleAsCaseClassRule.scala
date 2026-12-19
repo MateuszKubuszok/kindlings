@@ -172,7 +172,7 @@ trait EncoderHandleAsCaseClassRuleImpl {
                         if (!noTransientChecksNeeded && nullableUnionUnderlying[Field].isDefined) {
                           conditions += Expr.quote {
                             Expr.splice(ectx.config).transientNull &&
-                            (Expr.splice(fieldExpr).asInstanceOf[AnyRef] eq null)
+                            (Expr.splice(fieldExpr).asInstanceOf[AnyRef] eq null.asInstanceOf[AnyRef])
                           }
                         }
 

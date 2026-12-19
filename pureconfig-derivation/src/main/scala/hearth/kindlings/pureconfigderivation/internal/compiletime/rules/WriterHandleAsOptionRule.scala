@@ -28,7 +28,7 @@ trait WriterHandleAsOptionRuleImpl {
                 val lambda = builder.build[ConfigValue]
                 Rule.matched(
                   isOption.value.fold[ConfigValue](wctx.value)(
-                    onEmpty = Expr.quote(ConfigValueFactory.fromAnyRef(null)),
+                    onEmpty = Expr.quote(ConfigValueFactory.fromAnyRef(null.asInstanceOf[AnyRef])),
                     onSome = innerExpr =>
                       Expr.quote {
                         Expr.splice(lambda).apply(Expr.splice(innerExpr))

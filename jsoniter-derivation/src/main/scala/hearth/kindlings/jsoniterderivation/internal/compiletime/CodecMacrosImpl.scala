@@ -375,8 +375,9 @@ trait CodecMacrosImpl
         case None =>
           Some(Expr.quote {
             val c = Expr.splice(config)
-            if (c.alwaysEmitDiscriminator) (c.discriminatorFieldName match { case Some(name) => name; case _ => null })
-            else null
+            if (c.alwaysEmitDiscriminator)
+              (c.discriminatorFieldName match { case Some(name) => name; case _ => null.asInstanceOf[String] })
+            else null.asInstanceOf[String]
           })
       }
   }
@@ -1160,9 +1161,10 @@ trait CodecMacrosImpl
       case Right(true)  =>
         Expr.quote {
           if (
-            (Expr.splice(default).asInstanceOf[AnyRef] ne null) && JsoniterDerivationUtils.isNullArgument(
-              Expr.splice(in)
-            )
+            (Expr.splice(default).asInstanceOf[AnyRef] ne null.asInstanceOf[AnyRef]) && JsoniterDerivationUtils
+              .isNullArgument(
+                Expr.splice(in)
+              )
           )
             Expr.splice(default)
           else Expr.splice(decode(in))
@@ -1170,7 +1172,7 @@ trait CodecMacrosImpl
       case Left(applies) =>
         Expr.quote {
           if (
-            Expr.splice(applies) && (Expr.splice(default).asInstanceOf[AnyRef] ne null) &&
+            Expr.splice(applies) && (Expr.splice(default).asInstanceOf[AnyRef] ne null.asInstanceOf[AnyRef]) &&
             JsoniterDerivationUtils.isNullArgument(Expr.splice(in))
           ) Expr.splice(default)
           else Expr.splice(decode(in))

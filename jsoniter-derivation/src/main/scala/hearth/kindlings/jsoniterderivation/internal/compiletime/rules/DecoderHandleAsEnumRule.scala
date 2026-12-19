@@ -130,13 +130,18 @@ trait DecoderHandleAsEnumRuleImpl {
               // jsoniter-scala's errors: `illegal value of discriminator field "type"` in discriminator mode,
               // `illegal discriminator` for an unknown wrapper key / object name, `illegal enum value "X"` for enums.
               val wrapperError: Expr[String] => Expr[A] =
-                _ => Expr.quote(JsoniterDerivationUtils.unknownDiscriminator[A](Expr.splice(dctx.reader), null))
+                _ =>
+                  Expr.quote(
+                    JsoniterDerivationUtils.unknownDiscriminator[A](Expr.splice(dctx.reader), null.asInstanceOf[String])
+                  )
               val enumValueError: Expr[String] => Expr[A] =
                 name => Expr.quote(Expr.splice(dctx.reader).enumValueError(Expr.splice(name)): A)
               val inlineError: Expr[A] = Expr.quote {
                 JsoniterDerivationUtils.unknownDiscriminator[A](
                   Expr.splice(dctx.reader),
-                  (Expr.splice(dctx.config).discriminatorFieldName match { case Some(name) => name; case _ => null })
+                  (Expr.splice(dctx.config).discriminatorFieldName match {
+                    case Some(name) => name; case _ => null.asInstanceOf[String]
+                  })
                 )
               }
 
@@ -298,7 +303,7 @@ trait DecoderHandleAsEnumRuleImpl {
                         // the leaf names in place - no `String` allocated for the key, no dispatch function.
                         val reader = dctx.reader
                         def dispatch(keyLen: Expr[Int]): Expr[A] =
-                          foldElse(wrapperLeaves, wrapperError(Expr.quote(null: String))) {
+                          foldElse(wrapperLeaves, wrapperError(Expr.quote(null.asInstanceOf[String]))) {
                             case ((leafName, decode), elseExpr) =>
                               Expr.quote {
                                 if (Expr.splice(reader).isCharBufEqualsTo(Expr.splice(keyLen), Expr.splice(leafName)))
@@ -326,7 +331,7 @@ trait DecoderHandleAsEnumRuleImpl {
                             // place (no `String`, no dispatch function).
                             val reader = dctx.reader
                             def dispatch(nameLen: Expr[Int]): Expr[A] =
-                              foldElse(stringLeaves, wrapperError(Expr.quote(null: String))) {
+                              foldElse(stringLeaves, wrapperError(Expr.quote(null.asInstanceOf[String]))) {
                                 case ((leafName, value), elseExpr) =>
                                   Expr.quote {
                                     if (
@@ -578,7 +583,7 @@ trait DecoderHandleAsEnumRuleImpl {
                           JsoniterDerivationUtils.readInlineObjectWithoutFields(
                             Expr.splice(readerExpr),
                             true,
-                            null,
+                            null.asInstanceOf[String],
                             false,
                             Expr.splice(afterOpenExpr)
                           )

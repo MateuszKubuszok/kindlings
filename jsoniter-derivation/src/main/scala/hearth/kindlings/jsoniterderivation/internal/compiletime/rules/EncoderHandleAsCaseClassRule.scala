@@ -83,7 +83,7 @@ trait EncoderHandleAsCaseClassRuleImpl {
     // As in jsoniter-scala: `transientNull` skips fields of nullable types (Scala 3 `T | Null`) holding `null`.
     if (nullableUnionUnderlying[Field].isDefined) {
       conditions += Expr.quote {
-        Expr.splice(config).transientNull && (Expr.splice(fieldExpr).asInstanceOf[AnyRef] eq null)
+        Expr.splice(config).transientNull && (Expr.splice(fieldExpr).asInstanceOf[AnyRef] eq null.asInstanceOf[AnyRef])
       }
     }
 
@@ -156,7 +156,7 @@ trait EncoderHandleAsCaseClassRuleImpl {
         }
         Expr.quote {
           val discriminatorKey = Expr.splice(key)
-          if (discriminatorKey ne null) {
+          if (discriminatorKey ne null.asInstanceOf[AnyRef]) {
             Expr.splice(ectx.writer).writeKey(discriminatorKey)
             Expr.splice(ectx.writer).writeVal(Expr.splice(leafName))
           }

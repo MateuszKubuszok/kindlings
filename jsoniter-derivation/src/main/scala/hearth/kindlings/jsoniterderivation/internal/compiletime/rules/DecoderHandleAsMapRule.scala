@@ -491,7 +491,7 @@ trait DecoderHandleAsMapRuleImpl {
             // as jsoniter-scala: checked after every insert (so a limit of 0 rejects the first entry)
             var count: Int = 1
             JsoniterDerivationUtils.openPair(reader)
-            val key = reader.readString(null)
+            val key = reader.readString(null.asInstanceOf[String])
             JsoniterDerivationUtils.pairSeparator(reader)
             mapBuilder += Expr.splice(
               isMap.pair(
@@ -503,7 +503,7 @@ trait DecoderHandleAsMapRuleImpl {
             JsoniterDerivationUtils.closePair(reader)
             while (reader.isNextToken(','.toByte)) {
               JsoniterDerivationUtils.openPair(reader)
-              val k = reader.readString(null)
+              val k = reader.readString(null.asInstanceOf[String])
               JsoniterDerivationUtils.pairSeparator(reader)
               mapBuilder += Expr.splice(
                 isMap.pair(
@@ -586,7 +586,7 @@ trait DecoderHandleAsMapRuleImpl {
             .of1[JsonReader]("keyValueReader")
             .traverse { keyReaderExpr =>
               MIO.pure(Expr.quote {
-                Expr.splice(keyReaderExpr).readString(null).asInstanceOf[Key]
+                Expr.splice(keyReaderExpr).readString(null.asInstanceOf[String]).asInstanceOf[Key]
               })
             }
             .map { keyValueBuilder =>

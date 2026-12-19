@@ -43,10 +43,10 @@ trait AvroDecoderHandleAsLiteralTypeRuleImpl {
       implicit val BooleanT: Type[Boolean] = DecTypes.Boolean
       implicit val DoubleT: Type[Double] = DecTypes.Double
       decodeLiteral(Type.StringCodec, v => Expr.quote(AvroDerivationUtils.decodeCharSequence(Expr.splice(v))))
-        .orElse(decodeLiteral(Type.IntCodec, v => Expr.quote(Expr.splice(v).asInstanceOf[Int])))
-        .orElse(decodeLiteral(Type.LongCodec, v => Expr.quote(Expr.splice(v).asInstanceOf[Long])))
-        .orElse(decodeLiteral(Type.BooleanCodec, v => Expr.quote(Expr.splice(v).asInstanceOf[Boolean])))
-        .orElse(decodeLiteral(Type.DoubleCodec, v => Expr.quote(Expr.splice(v).asInstanceOf[Double])))
+        .orElse(decodeLiteral(Type.IntCodec, v => Expr.quote(AvroDerivationUtils.decodeInt(Expr.splice(v)))))
+        .orElse(decodeLiteral(Type.LongCodec, v => Expr.quote(AvroDerivationUtils.decodeLong(Expr.splice(v)))))
+        .orElse(decodeLiteral(Type.BooleanCodec, v => Expr.quote(AvroDerivationUtils.decodeBoolean(Expr.splice(v)))))
+        .orElse(decodeLiteral(Type.DoubleCodec, v => Expr.quote(AvroDerivationUtils.decodeDouble(Expr.splice(v)))))
     }
   }
 }

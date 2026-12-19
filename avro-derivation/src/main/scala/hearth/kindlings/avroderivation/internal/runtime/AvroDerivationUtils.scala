@@ -541,12 +541,17 @@ object AvroDerivationUtils {
     builder.result()
   }
 
-  def decodeEnumSymbol(value: Any): String =
-    value.toString
+  // `null` (an absent field, a null value) is rejected as by the other decoders, not a NullPointerException
+  // (kubuszok/kindlings#434).
+  def decodeEnumSymbol(value: Any): String = value match {
+    case symbol: org.apache.avro.generic.GenericEnumSymbol[?] => symbol.toString
+    case text: CharSequence                                   => text.toString
+    case other                                                => cannotDecode(other, "ENUM")
+  }
 
-  def decodeFixed(value: Any): Array[Byte] = {
-    val fixed = value.asInstanceOf[org.apache.avro.generic.GenericFixed]
-    fixed.bytes().clone()
+  def decodeFixed(value: Any): Array[Byte] = value match {
+    case fixed: org.apache.avro.generic.GenericFixed => fixed.bytes().clone()
+    case other                                       => cannotDecode(other, "FIXED")
   }
 
   /** A String field annotated with `@avroFixed`: the FIXED value's bytes as UTF-8 (padding included, as avro4s). */
@@ -655,18 +660,22 @@ object AvroDerivationUtils {
   }
 
   // Logical type decoders
-  def decodeUUID(value: Any): java.util.UUID = java.util.UUID.fromString(value.toString)
-  def decodeInstant(value: Any): java.time.Instant = java.time.Instant.ofEpochMilli(value.asInstanceOf[Long])
+  def decodeUUID(value: Any): java.util.UUID = value match {
+    case text: CharSequence => java.util.UUID.fromString(text.toString)
+    case other              => cannotDecode(other, "STRING (UUID)")
+  }
+  // `decodeLong`, not `asInstanceOf[Long]`, which turns `null` into 0 (the epoch)
+  def decodeInstant(value: Any): java.time.Instant = java.time.Instant.ofEpochMilli(decodeLong(value))
   def decodeLocalDate(value: Any): java.time.LocalDate =
     java.time.LocalDate.ofEpochDay(decodeInt(value).toLong)
   def decodeLocalTime(value: Any): java.time.LocalTime =
     java.time.LocalTime.ofNanoOfDay(decodeLong(value) * 1000)
   def decodeLocalDateTime(value: Any): java.time.LocalDateTime =
     java.time.LocalDateTime
-      .ofInstant(java.time.Instant.ofEpochMilli(value.asInstanceOf[Long]), java.time.ZoneOffset.UTC)
+      .ofInstant(java.time.Instant.ofEpochMilli(decodeLong(value)), java.time.ZoneOffset.UTC)
   def decodeOffsetDateTime(value: Any): java.time.OffsetDateTime =
     java.time.OffsetDateTime
-      .ofInstant(java.time.Instant.ofEpochMilli(value.asInstanceOf[Long]), java.time.ZoneOffset.UTC)
+      .ofInstant(java.time.Instant.ofEpochMilli(decodeLong(value)), java.time.ZoneOffset.UTC)
 
   def sequenceDecodeResults(fieldValues: List[Any]): Array[Any] =
     fieldValues.toArray
@@ -801,7 +810,7 @@ object AvroDerivationUtils {
 
   def decodeOffsetDateTime(value: Any, asIsoString: Boolean): java.time.OffsetDateTime =
     if (asIsoString)
-      java.time.OffsetDateTime.parse(value.toString, java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+      java.time.OffsetDateTime.parse(decodeCharSequence(value), java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
     else
       java.time.OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(decodeLong(value)), java.time.ZoneOffset.UTC)
 

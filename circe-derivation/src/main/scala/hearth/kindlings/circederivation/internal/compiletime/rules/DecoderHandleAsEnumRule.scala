@@ -187,7 +187,7 @@ trait DecoderHandleAsEnumRuleImpl {
                               Expr.splice(typeNameExpr),
                               Expr.splice(intermediatesExpr)
                             )
-                          if (intermediate ne null)
+                          if (intermediate ne null.asInstanceOf[AnyRef])
                             CirceDerivationUtils.runDecoder(
                               intermediate,
                               Expr.splice(dctx.cursor),

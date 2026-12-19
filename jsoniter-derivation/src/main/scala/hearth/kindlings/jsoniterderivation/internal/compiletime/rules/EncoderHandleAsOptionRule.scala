@@ -24,7 +24,8 @@ trait EncoderHandleAsOptionRuleImpl {
             val valueAsU: Expr[U] = Expr.quote(Expr.splice(ectx.value).asInstanceOf[U])
             deriveEncoderViaRules[U](using ectx.nest(valueAsU)).map { encodeU =>
               Rule.matched(Expr.quote {
-                if (Expr.splice(ectx.value).asInstanceOf[AnyRef] eq null) Expr.splice(ectx.writer).writeNull()
+                if (Expr.splice(ectx.value).asInstanceOf[AnyRef] eq null.asInstanceOf[AnyRef])
+                  Expr.splice(ectx.writer).writeNull()
                 else Expr.splice(encodeU)
               })
             }

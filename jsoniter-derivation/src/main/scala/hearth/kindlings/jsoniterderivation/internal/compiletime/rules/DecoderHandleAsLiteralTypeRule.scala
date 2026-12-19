@@ -61,7 +61,12 @@ trait DecoderHandleAsLiteralTypeRuleImpl {
       implicit val ByteT: Type[Byte] = CTypes.Byte
       implicit val BooleanT: Type[Boolean] = CTypes.Boolean
       implicit val CharT: Type[Char] = CTypes.Char
-      decodeLiteral(Type.StringCodec, r => Expr.quote(Expr.splice(r).readString(null)), None, quoted = true)
+      decodeLiteral(
+        Type.StringCodec,
+        r => Expr.quote(Expr.splice(r).readString(null.asInstanceOf[String])),
+        None,
+        quoted = true
+      )
         .orElse(decodeLiteral(Type.CharCodec, r => Expr.quote(Expr.splice(r).readChar()), None, quoted = true))
         .orElse(
           decodeLiteral(

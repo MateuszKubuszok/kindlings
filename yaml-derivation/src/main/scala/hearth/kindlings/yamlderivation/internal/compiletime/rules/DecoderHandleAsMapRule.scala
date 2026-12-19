@@ -246,7 +246,8 @@ trait DecoderHandleAsMapRuleImpl {
               val iter = YamlDerivationUtils
                 .mappingEntries(Expr.splice(dctx.node), Expr.splice(classNameExpr))
                 .iterator
-              var failures: YamlDerivationUtils.FailureAccumulator = null
+              var failures: YamlDerivationUtils.FailureAccumulator =
+                null.asInstanceOf[YamlDerivationUtils.FailureAccumulator]
               while (iter.hasNext) {
                 val entry = iter.next()
                 val keyNode = entry._1

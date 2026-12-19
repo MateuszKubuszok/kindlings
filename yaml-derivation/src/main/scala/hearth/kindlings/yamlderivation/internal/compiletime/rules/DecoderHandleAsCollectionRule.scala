@@ -68,7 +68,8 @@ trait DecoderHandleAsCollectionRuleImpl {
                       val iter = YamlDerivationUtils
                         .sequenceNodes(Expr.splice(dctx.node), Expr.splice(classNameExpr))
                         .iterator
-                      var failures: YamlDerivationUtils.FailureAccumulator = null
+                      var failures: YamlDerivationUtils.FailureAccumulator =
+                        null.asInstanceOf[YamlDerivationUtils.FailureAccumulator]
                       var index = 0
                       while (iter.hasNext) {
                         decoder.construct(iter.next())(LoadSettings.empty) match {

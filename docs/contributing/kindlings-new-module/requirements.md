@@ -257,6 +257,15 @@ A derivation must never quietly do something else than what the user's code says
   naming it and saying where to derive instead (the class or its companion object, or inside `scope`). Never read it
   around its visibility (`productElement`, `caseFieldValuesAt(..., Anywhere)`) and never leave it out (the encoder
   and the decoder would disagree). Checked by `scripts/check-macro-conventions.sh`.
+- **Generated code compiles with `-Yexplicit-nulls`.** Users compile the generated code with their own flags. A `null`
+  where the type is not nullable (`var x: T = null`, `if (...) a else null`, `(null: String)`, `null` passed to a Scala
+  method, `x eq null` / `x ne null`) compiles without the flag but not with it (kubuszok/kindlings#440): write
+  `null.asInstanceOf[T]` (and `x ne null.asInstanceOf[AnyRef]`, which still compiles to a reference comparison). Java
+  methods take `null` either way. Add the module's derivations to `explicit-nulls-tests` (`DerivedInstances.scala`,
+  and non-default configurations in `DerivedWithOptions.scala`), which compiles them with the flag on Scala 3.
+- **Runtime helpers reject `null`.** A decoding helper that receives `null` (an absent field, a `null` value) fails with
+  the module's own error, never a `NullPointerException` nor a default made up by `asInstanceOf` (`null.asInstanceOf[Long]`
+  is 0, kubuszok/kindlings#434).
 
 ## Test file organization
 

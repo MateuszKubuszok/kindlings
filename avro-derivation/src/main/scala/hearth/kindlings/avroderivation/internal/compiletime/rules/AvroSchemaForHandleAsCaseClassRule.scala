@@ -106,7 +106,7 @@ trait AvroSchemaForHandleAsCaseClassRuleImpl {
       // Build the doc expression (null if no @avroDoc)
       val docExprOrNull: Expr[String] = classDoc match {
         case Some(doc) => Expr(doc)
-        case None      => Expr.quote(null: String)
+        case None      => Expr.quote(null.asInstanceOf[String])
       }
 
       // Step 1: Register a self-record (empty record without fields) to break recursion cycles.
@@ -358,7 +358,7 @@ trait AvroSchemaForHandleAsCaseClassRuleImpl {
             case Some(default) =>
               val docExpr: Expr[String] = fieldDoc match {
                 case Some(doc) => Expr(doc)
-                case None      => Expr.quote(null: String)
+                case None      => Expr.quote(null.asInstanceOf[String])
               }
               def withScalaDefault(fieldSchema: Expr[Schema]): Expr[Schema.Field] = Expr.quote {
                 AvroDerivationUtils.createFieldWithScalaDefault(

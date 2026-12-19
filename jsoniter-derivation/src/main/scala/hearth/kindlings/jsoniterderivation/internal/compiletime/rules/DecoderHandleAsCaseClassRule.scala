@@ -42,7 +42,7 @@ trait DecoderHandleAsCaseClassRuleImpl {
     else if (Type[Field] =:= Type.of[Boolean])
       Some(Expr.quote(Expr.splice(readerExpr).readBoolean().asInstanceOf[Field]))
     else if (Type[Field] =:= Type.of[String])
-      Some(Expr.quote(Expr.splice(readerExpr).readString(null).asInstanceOf[Field]))
+      Some(Expr.quote(Expr.splice(readerExpr).readString(null.asInstanceOf[String]).asInstanceOf[Field]))
     else if (Type[Field] =:= Type.of[Byte]) Some(Expr.quote(Expr.splice(readerExpr).readByte().asInstanceOf[Field]))
     else if (Type[Field] =:= Type.of[Short]) Some(Expr.quote(Expr.splice(readerExpr).readShort().asInstanceOf[Field]))
     else if (Type[Field] =:= Type.of[Char]) Some(Expr.quote(Expr.splice(readerExpr).readChar().asInstanceOf[Field]))
@@ -112,7 +112,9 @@ trait DecoderHandleAsCaseClassRuleImpl {
     implicit val StringT: Type[String] = CTypes.String
     constructWithoutFields[A](caseClass, fieldsList).map { constructed =>
       val allowedKey: Expr[String] =
-        alwaysEmittedDiscriminatorKey[A](dctx.config, dctx.evaluatedConfig).getOrElse(Expr.quote(null: String))
+        alwaysEmittedDiscriminatorKey[A](dctx.config, dctx.evaluatedConfig).getOrElse(
+          Expr.quote(null.asInstanceOf[String])
+        )
       Expr.quote {
         JsoniterDerivationUtils.readObjectWithoutFields(
           Expr.splice(dctx.reader),
@@ -144,7 +146,9 @@ trait DecoderHandleAsCaseClassRuleImpl {
         JsoniterDerivationUtils.readInlineObjectWithoutFields(
           Expr.splice(dctx.reader),
           Expr.splice(skipUnexpectedExpr[A]),
-          (Expr.splice(dctx.config).discriminatorFieldName match { case Some(name) => name; case _ => null }),
+          (Expr.splice(dctx.config).discriminatorFieldName match {
+            case Some(name) => name; case _ => null.asInstanceOf[String]
+          }),
           Expr.splice(checkDuplication),
           Expr.splice(afterOpen)
         )
@@ -450,7 +454,7 @@ trait DecoderHandleAsCaseClassRuleImpl {
               val _seen: Array[Boolean] =
                 if (Expr.splice(dctx.config).checkFieldDuplication)
                   new Array[Boolean](Expr.splice(Expr(fieldCount + 1)))
-                else null
+                else null.asInstanceOf[Array[Boolean]]
               if (!reader.isNextToken('{'.toByte)) reader.decodeError("expected '{'")
               if (!reader.isNextToken('}'.toByte)) {
                 reader.rollbackToken()
@@ -900,14 +904,14 @@ trait DecoderHandleAsCaseClassRuleImpl {
               val _seen: Array[Boolean] =
                 if (Expr.splice(dctx.config).checkFieldDuplication)
                   new Array[Boolean](Expr.splice(Expr(fieldCount + 1)))
-                else null
+                else null.asInstanceOf[Array[Boolean]]
               JsoniterDerivationUtils.readObjectInline[A](
                 Expr.splice(dctx.reader),
                 Expr.splice(Expr(fieldCount)),
                 (decodedValues: Array[Any]) => Expr.splice(decoding.construct(Expr.quote(decodedValues))),
                 Expr.splice(afterOpen),
                 (Expr.splice(dctx.config).discriminatorFieldName match {
-                  case Some(name) => name; case _ => null
+                  case Some(name) => name; case _ => null.asInstanceOf[String]
                 })
               ) { case (fieldName, arr, reader) =>
                 val index = Expr.splice(decoding.fieldIndex).indexOf(fieldName)

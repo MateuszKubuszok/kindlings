@@ -56,7 +56,7 @@ trait DecoderHandleAsBuiltInRuleImpl {
                 Expr.quote(Expr.splice(reader).readStringAsBoolean().asInstanceOf[A])
               )
             else if (Type[A] =:= Type.of[String])
-              Some(Expr.quote(Expr.splice(reader).readString(null).asInstanceOf[A]))
+              Some(Expr.quote(Expr.splice(reader).readString(null.asInstanceOf[String]).asInstanceOf[A]))
             else if (Type[A] =:= Type.of[Byte])
               stringifiable(
                 Expr.quote(Expr.splice(reader).readByte().asInstanceOf[A]),
@@ -79,7 +79,7 @@ trait DecoderHandleAsBuiltInRuleImpl {
                       Expr
                         .splice(reader)
                         .readBigDecimal(
-                          null,
+                          null.asInstanceOf[BigDecimal],
                           Expr.splice(mc),
                           Expr.splice(Expr(c.bigDecimalScaleLimit)),
                           Expr.splice(Expr(c.bigDecimalDigitsLimit))
@@ -90,7 +90,7 @@ trait DecoderHandleAsBuiltInRuleImpl {
                       Expr
                         .splice(reader)
                         .readStringAsBigDecimal(
-                          null,
+                          null.asInstanceOf[BigDecimal],
                           Expr.splice(mc),
                           Expr.splice(Expr(c.bigDecimalScaleLimit)),
                           Expr.splice(Expr(c.bigDecimalDigitsLimit))
@@ -106,7 +106,7 @@ trait DecoderHandleAsBuiltInRuleImpl {
                       Expr
                         .splice(reader)
                         .readBigDecimal(
-                          null,
+                          null.asInstanceOf[BigDecimal],
                           JsoniterDerivationUtils.mathContext(c.bigDecimalPrecision),
                           c.bigDecimalScaleLimit,
                           c.bigDecimalDigitsLimit
@@ -118,7 +118,7 @@ trait DecoderHandleAsBuiltInRuleImpl {
                       Expr
                         .splice(reader)
                         .readStringAsBigDecimal(
-                          null,
+                          null.asInstanceOf[BigDecimal],
                           JsoniterDerivationUtils.mathContext(c.bigDecimalPrecision),
                           c.bigDecimalScaleLimit,
                           c.bigDecimalDigitsLimit
@@ -130,45 +130,70 @@ trait DecoderHandleAsBuiltInRuleImpl {
             else if (Type[A] =:= Type.of[BigInt])
               stringifiable(
                 Expr.quote {
-                  Expr.splice(reader).readBigInt(null, Expr.splice(dctx.config).bigIntDigitsLimit).asInstanceOf[A]
+                  Expr
+                    .splice(reader)
+                    .readBigInt(null.asInstanceOf[BigInt], Expr.splice(dctx.config).bigIntDigitsLimit)
+                    .asInstanceOf[A]
                 },
                 Expr.quote {
                   Expr
                     .splice(reader)
-                    .readStringAsBigInt(null, Expr.splice(dctx.config).bigIntDigitsLimit)
+                    .readStringAsBigInt(null.asInstanceOf[BigInt], Expr.splice(dctx.config).bigIntDigitsLimit)
                     .asInstanceOf[A]
                 }
               )
             else if (Type[A] =:= CTypes.Instant)
-              Some(Expr.quote(Expr.splice(reader).readInstant(null).asInstanceOf[A]))
+              Some(Expr.quote(Expr.splice(reader).readInstant(null.asInstanceOf[java.time.Instant]).asInstanceOf[A]))
             else if (Type[A] =:= CTypes.LocalDate)
-              Some(Expr.quote(Expr.splice(reader).readLocalDate(null).asInstanceOf[A]))
+              Some(
+                Expr.quote(Expr.splice(reader).readLocalDate(null.asInstanceOf[java.time.LocalDate]).asInstanceOf[A])
+              )
             else if (Type[A] =:= CTypes.LocalTime)
-              Some(Expr.quote(Expr.splice(reader).readLocalTime(null).asInstanceOf[A]))
+              Some(
+                Expr.quote(Expr.splice(reader).readLocalTime(null.asInstanceOf[java.time.LocalTime]).asInstanceOf[A])
+              )
             else if (Type[A] =:= CTypes.LocalDateTime)
-              Some(Expr.quote(Expr.splice(reader).readLocalDateTime(null).asInstanceOf[A]))
+              Some(
+                Expr.quote(
+                  Expr.splice(reader).readLocalDateTime(null.asInstanceOf[java.time.LocalDateTime]).asInstanceOf[A]
+                )
+              )
             else if (Type[A] =:= CTypes.OffsetDateTime)
-              Some(Expr.quote(Expr.splice(reader).readOffsetDateTime(null).asInstanceOf[A]))
+              Some(
+                Expr.quote(
+                  Expr.splice(reader).readOffsetDateTime(null.asInstanceOf[java.time.OffsetDateTime]).asInstanceOf[A]
+                )
+              )
             else if (Type[A] =:= CTypes.ZonedDateTime)
-              Some(Expr.quote(Expr.splice(reader).readZonedDateTime(null).asInstanceOf[A]))
+              Some(
+                Expr.quote(
+                  Expr.splice(reader).readZonedDateTime(null.asInstanceOf[java.time.ZonedDateTime]).asInstanceOf[A]
+                )
+              )
             else if (Type[A] =:= CTypes.Duration)
-              Some(Expr.quote(Expr.splice(reader).readDuration(null).asInstanceOf[A]))
+              Some(Expr.quote(Expr.splice(reader).readDuration(null.asInstanceOf[java.time.Duration]).asInstanceOf[A]))
             else if (Type[A] =:= CTypes.MonthDay)
-              Some(Expr.quote(Expr.splice(reader).readMonthDay(null).asInstanceOf[A]))
+              Some(Expr.quote(Expr.splice(reader).readMonthDay(null.asInstanceOf[java.time.MonthDay]).asInstanceOf[A]))
             else if (Type[A] =:= CTypes.OffsetTime)
-              Some(Expr.quote(Expr.splice(reader).readOffsetTime(null).asInstanceOf[A]))
+              Some(
+                Expr.quote(Expr.splice(reader).readOffsetTime(null.asInstanceOf[java.time.OffsetTime]).asInstanceOf[A])
+              )
             else if (Type[A] =:= CTypes.Period)
-              Some(Expr.quote(Expr.splice(reader).readPeriod(null).asInstanceOf[A]))
+              Some(Expr.quote(Expr.splice(reader).readPeriod(null.asInstanceOf[java.time.Period]).asInstanceOf[A]))
             else if (Type[A] =:= CTypes.Year)
-              Some(Expr.quote(Expr.splice(reader).readYear(null).asInstanceOf[A]))
+              Some(Expr.quote(Expr.splice(reader).readYear(null.asInstanceOf[java.time.Year]).asInstanceOf[A]))
             else if (Type[A] =:= CTypes.YearMonth)
-              Some(Expr.quote(Expr.splice(reader).readYearMonth(null).asInstanceOf[A]))
+              Some(
+                Expr.quote(Expr.splice(reader).readYearMonth(null.asInstanceOf[java.time.YearMonth]).asInstanceOf[A])
+              )
             else if (Type[A] =:= CTypes.ZoneId)
-              Some(Expr.quote(Expr.splice(reader).readZoneId(null).asInstanceOf[A]))
+              Some(Expr.quote(Expr.splice(reader).readZoneId(null.asInstanceOf[java.time.ZoneId]).asInstanceOf[A]))
             else if (Type[A] =:= CTypes.ZoneOffset)
-              Some(Expr.quote(Expr.splice(reader).readZoneOffset(null).asInstanceOf[A]))
+              Some(
+                Expr.quote(Expr.splice(reader).readZoneOffset(null.asInstanceOf[java.time.ZoneOffset]).asInstanceOf[A])
+              )
             else if (Type[A] =:= CTypes.UUID)
-              Some(Expr.quote(Expr.splice(reader).readUUID(null).asInstanceOf[A]))
+              Some(Expr.quote(Expr.splice(reader).readUUID(null.asInstanceOf[java.util.UUID]).asInstanceOf[A]))
             else if (Type[A] =:= Type.of[Unit])
               Some(Expr.quote {
                 JsoniterDerivationUtils.readUnit(Expr.splice(reader))

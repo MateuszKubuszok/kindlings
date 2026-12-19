@@ -234,6 +234,12 @@ where the constructor is accessible: in the companion object (`implicit val deco
 KindlingsDecoder.derived[Email]`) or, for a `private[pkg]` constructor, anywhere in `pkg`. Encoders, `Show`, `Eq` and
 other type classes that only read fields are not affected.
 
+## Can I compile with `-Yexplicit-nulls`?
+
+Yes, on Scala 3: the code a derivation generates compiles with `-Yexplicit-nulls`, and the CI compiles every module's
+derivations with it. Up to Kindlings 0.4.1 some did not (for example a circe `KindlingsDecoder` of a `List` of a derived
+type: "Found: Null, Required: io.circe.ACursor").
+
 ## Which parts of Kindlings end up in my application at runtime? Can I remove the rest from a fat JAR?
 
 Kindlings modules are normal `Compile` dependencies, so all of their code ends up on your runtime classpath and in every

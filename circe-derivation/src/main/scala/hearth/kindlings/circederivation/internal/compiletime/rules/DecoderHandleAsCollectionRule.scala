@@ -128,12 +128,13 @@ trait DecoderHandleAsCollectionRuleImpl {
                           )
                         case Some(jsonValues) =>
                           val errors = new CirceDerivationUtils.FailureCollector
-                          var itemCursor: io.circe.ACursor = if (jsonValues.isEmpty) null else cursor.downArray
-                          while (itemCursor ne null) {
+                          var itemCursor: io.circe.ACursor =
+                            if (jsonValues.isEmpty) null.asInstanceOf[io.circe.ACursor] else cursor.downArray
+                          while (itemCursor ne null.asInstanceOf[AnyRef]) {
                             val item = decode(itemCursor.asInstanceOf[HCursor])
                             if (errors.add(failFast, item)) collBuilder += CirceDerivationUtils.resultValue[Item](item)
                             val next = itemCursor.right
-                            itemCursor = if (next.succeeded) next else null
+                            itemCursor = if (next.succeeded) next else null.asInstanceOf[io.circe.ACursor]
                           }
                           errors.throwIfFailed()
                       }

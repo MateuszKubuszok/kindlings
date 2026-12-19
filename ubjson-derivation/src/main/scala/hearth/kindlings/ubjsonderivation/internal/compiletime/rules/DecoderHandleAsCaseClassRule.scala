@@ -330,7 +330,7 @@ trait DecoderHandleAsCaseClassRuleImpl {
         val decodedValues = UBJsonDerivationUtils.absentFields(Expr.splice(Expr(fieldCount)))
         val _seen: Array[Boolean] =
           if (Expr.splice(dctx.config).checkFieldDuplication) new Array[Boolean](Expr.splice(Expr(fieldCount)))
-          else null
+          else null.asInstanceOf[Array[Boolean]].asInstanceOf[Array[Boolean]]
         reader.readObjectStart()
         while (!reader.isObjectEnd()) {
           val fieldName = reader.readFieldName()
@@ -542,7 +542,7 @@ trait DecoderHandleAsCaseClassRuleImpl {
                       val _seen: Array[Boolean] =
                         if (Expr.splice(dctx.config).checkFieldDuplication)
                           new Array[Boolean](Expr.splice(Expr(fieldMappings.size)))
-                        else null
+                        else null.asInstanceOf[Array[Boolean]]
                       UBJsonDerivationUtils.readObject[A](
                         Expr.splice(dctx.reader),
                         Expr.splice(Expr(fieldMappings.size)),
