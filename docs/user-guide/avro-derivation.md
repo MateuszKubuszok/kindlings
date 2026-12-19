@@ -129,6 +129,7 @@ implicit val config: AvroConfig = AvroConfig.default
 | `withInstantPrecision(p)` | `Instant` / `java.sql.Timestamp` precision: `TimestampPrecision.Millis` (default), `Micros` or `Nanos` |
 | `withLocalDateTimePrecision(p)` | `LocalDateTime` precision: `TimestampPrecision.Nanos` (default, as avro4s), `Micros` or `Millis` |
 | `withOffsetDateTimeAsIsoString` | Encode `OffsetDateTime` as avro4s does: an ISO-8601 string (default: a UTC `timestamp-millis` long) |
+| `withDefaultsOnlyForMissingFields` | A field's Scala default is used only when the record has no such field; an undecodable value fails (`AvroFieldDecodingException` naming the field) instead of decoding to the default (default: off, as avro4s) |
 | `withoutScalaDefaultsInSchema` / `withScalaDefaultsInSchema(enabled)` | Whether Scala default values become schema defaults (default: yes, as in avro4s). When off, only `@avroDefault` becomes a schema default |
 
 `AvroConfig.avro4sDefaults` is a preset with avro4s' behaviour where Kindlings' defaults differ: `BigDecimal` as
@@ -225,7 +226,9 @@ resolution needs them to read old data with a reader schema that adds fields. `w
 `@avroDefault` defaults in the schema. When a
 `GenericRecord` is decoded directly, a field with a Scala default decodes to the default if the record has no such
 field or its value cannot be decoded (as avro4s does); a missing field without a default is rejected (an `Option` field
-decodes to `None`).
+decodes to `None`). With `withDefaultsOnlyForMissingFields` the default is used only for a missing field: a value that
+cannot be decoded (a wrong type, `null`, a nested record with a bad field) fails, naming the field, instead of being
+silently replaced.
 
 Decoders accept whatever holds a value, regardless of the schema (as avro4s' do): a `String` from a `CharSequence`
 (`Utf8`, `String`), UTF-8 bytes (an array or a `ByteBuffer`) or a FIXED value; bytes and decimals from a `ByteBuffer`,

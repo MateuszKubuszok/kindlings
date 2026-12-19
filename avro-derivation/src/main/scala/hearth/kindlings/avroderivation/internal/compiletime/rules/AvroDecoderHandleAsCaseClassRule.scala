@@ -254,6 +254,9 @@ trait AvroDecoderHandleAsCaseClassRuleImpl {
                                     catch {
                                       case avroDecodeError: Throwable =>
                                         if (AvroDerivationUtils.isFatal(avroDecodeError)) throw avroDecodeError
+                                        // named by the record's try/catch below, which tracks this field too
+                                        else if (Expr.splice(dctx.config).defaultsOnlyForMissingFields)
+                                          throw avroDecodeError
                                         else Expr.splice(default)
                                     }
                                 }
@@ -300,11 +303,11 @@ trait AvroDecoderHandleAsCaseClassRuleImpl {
                       Expr.quote(null.asInstanceOf[String]),
                       FreshName.FromPrefix("decodingField")
                     )
-                  val trackedNames: Set[String] =
-                    fieldData.toList.collect { case (name, _, ownDef) if !ownDef => name }.toSet
+                  // every field: one with a default fails too with withDefaultsOnlyForMissingFields (kindlings#433)
+                  val trackedNames: Set[String] = fieldData.toList.map(_._1).toSet
                   val constructed: Expr[A] =
                     if (trackedNames.isEmpty)
-                      // every field has a default, and decodes to it on an error: nothing to name
+                      // a record without fields
                       boundFields.use { fields =>
                         construct(fields) match {
                           case Right(constructExpr) => constructExpr.value.asInstanceOf[Expr[A]]

@@ -118,6 +118,25 @@ final case class AvroConfig(
     updated
   }
 
+  // Not a constructor parameter, as `configRoundingMode`: binary compatibility.
+  private var configDefaultsOnlyForMissingFields: Boolean = false
+
+  /** Whether a field with a Scala default decodes to it only when the record has no such field
+    * ([[withDefaultsOnlyForMissingFields]]); by default (as avro4s) also when its value cannot be decoded.
+    */
+  def defaultsOnlyForMissingFields: Boolean = configDefaultsOnlyForMissingFields
+
+  /** A field with a Scala default decodes to it only when the record has no such field (data written with an older
+    * schema). A value that cannot be decoded (a wrong type, `null`, a nested record with a bad field) fails the
+    * decoding like for a field without a default, naming the field, instead of being replaced by the default
+    * (kubuszok/kindlings#433). Off by default: avro4s uses the default in both cases.
+    */
+  def withDefaultsOnlyForMissingFields: AvroConfig = {
+    val updated = copy()
+    updated.configDefaultsOnlyForMissingFields = true
+    updated
+  }
+
   def copy(
       namespace: Option[String] = this.namespace,
       transformFieldNames: String => String = this.transformFieldNames,
@@ -139,6 +158,7 @@ final case class AvroConfig(
       scalaDefaultsInSchema
     )
     updated.configRoundingMode = configRoundingMode
+    updated.configDefaultsOnlyForMissingFields = configDefaultsOnlyForMissingFields
     updated
   }
 
@@ -148,7 +168,8 @@ final case class AvroConfig(
       transformConstructorNames == that.transformConstructorNames && decimalConfig == that.decimalConfig &&
       instantPrecision == that.instantPrecision && localDateTimePrecision == that.localDateTimePrecision &&
       offsetDateTimeAsIsoString == that.offsetDateTimeAsIsoString &&
-      scalaDefaultsInSchema == that.scalaDefaultsInSchema && configRoundingMode == that.configRoundingMode
+      scalaDefaultsInSchema == that.scalaDefaultsInSchema && configRoundingMode == that.configRoundingMode &&
+      configDefaultsOnlyForMissingFields == that.configDefaultsOnlyForMissingFields
     case _ => false
   }
   override def hashCode: Int = (
@@ -160,12 +181,15 @@ final case class AvroConfig(
     localDateTimePrecision,
     offsetDateTimeAsIsoString,
     scalaDefaultsInSchema,
-    configRoundingMode
+    configRoundingMode,
+    configDefaultsOnlyForMissingFields
   ).hashCode
   override def toString: String = {
     val fields = scala.runtime.ScalaRunTime._toString(this)
-    if (configRoundingMode == null) fields
-    else s"${fields.dropRight(1)},roundingMode=$configRoundingMode)"
+    val extras =
+      (if (configRoundingMode == null) Nil else List(s"roundingMode=$configRoundingMode")) ++
+        (if (configDefaultsOnlyForMissingFields) List("defaultsOnlyForMissingFields=true") else Nil)
+    if (extras.isEmpty) fields else s"${fields.dropRight(1)},${extras.mkString(",")})"
   }
 
   /** Precision of `java.time.Instant` and `java.sql.Timestamp` (default: `Millis`, as avro4s). */
